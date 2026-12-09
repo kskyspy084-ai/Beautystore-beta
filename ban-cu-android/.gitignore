@@ -1,0 +1,16 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+
+# Chữ ký phát hành - không đưa lên Git
+keystore.properties
+*.jks
+*.keystore
+/app/release

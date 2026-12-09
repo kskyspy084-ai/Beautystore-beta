@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Thẻ thành viên + ngôi sao điểm (khác biểu tượng app quản lý) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,38h48a5,5 0,0 1,5 5v26a5,5 0,0 1,-5 5h-48a5,5 0,0 1,-5 -5v-26a5,5 0,0 1,5 -5z" />
+    <path
+        android:fillColor="#B5174F"
+        android:pathData="M30,46h48v6h-48z" />
+    <path
+        android:fillColor="#E8B4C8"
+        android:pathData="M64,56l2.6,5.3 5.9,0.9 -4.3,4.1 1,5.8 -5.2,-2.7 -5.2,2.7 1,-5.8 -4.3,-4.1 5.9,-0.9z" />
+</vector>

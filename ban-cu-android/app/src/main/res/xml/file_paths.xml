@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thư mục cho phép chia sẻ file hóa đơn (ảnh / PDF) sang ứng dụng khác -->
+<paths>
+    <cache-path name="bills" path="bills/" />
+    <!-- Ảnh tạm khi chụp ảnh sản phẩm bằng máy ảnh của điện thoại -->
+    <cache-path name="camera" path="camera/" />
+    <!-- Bản tự sao lưu máy chủ trước khi khôi phục (chia sẻ ra Google Drive / Zalo) -->
+    <files-path name="server_backups" path="SaoLuuMayChu/" />
+</paths>

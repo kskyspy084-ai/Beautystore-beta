@@ -1,0 +1,20 @@
+# Chạy: docker compose up -d     |  Xem nhật ký: docker compose logs -f     |  Dừng: docker compose down
+services:
+  image-server:
+    build: .
+    container_name: beautystore-anh
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data          # ẢNH LƯU Ở THƯ MỤC ./data/images TRÊN MÁY NÀY (cần sao lưu)
+    ports:
+      - "127.0.0.1:8080:8080" # chỉ mở trong máy (để thử); Internet đi qua Cloudflare Tunnel
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: beautystore-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    depends_on:
+      - image-server

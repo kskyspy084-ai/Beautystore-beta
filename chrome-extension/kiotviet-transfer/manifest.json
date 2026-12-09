@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "BeautyStore - Hỗ trợ chuyển KiotViet",
+  "version": "1.15.0",
+  "description": "Nhận hóa đơn được chọn từ BeautyStore, điền vào KiotViet (đúng hàng, số lượng, giảm giá để tổng tiền khớp) dừng trước bước thanh toán hoặc tự thanh toán khi mọi thứ khớp (tùy chọn). Có chế độ tự xuất nền: tự lấy hóa đơn điện thoại gửi và xuất sang KiotViet kể cả khi không mở web Quản lý.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://mploanphuong-ql.netlify.app/*",
+    "https://0335521466.kiotviet.vn/*",
+    "https://ystqiqkcyiwonkajkgfm.supabase.co/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Tự xuất HĐ sang KiotViet"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://mploanphuong-ql.netlify.app/*"
+      ],
+      "js": [
+        "beautystore.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://0335521466.kiotviet.vn/sale/*"
+      ],
+      "js": [
+        "kiotviet-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://0335521466.kiotviet.vn/sale/*"
+      ],
+      "js": [
+        "kiotviet.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://0335521466.kiotviet.vn/man/*"
+      ],
+      "js": [
+        "kiotviet-stock.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "minimum_chrome_version": "111"
+}

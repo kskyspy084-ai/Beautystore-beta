@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tự xuất HĐ sang KiotViet</title>
+<style>
+  :root { --pri:#c8283c; --line:#e3e3e8; --muted:#6b6b76; --ok:#1f8a55; --bad:#c2241f; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { width: 320px; margin: 0; padding: 14px; color: #1b1b22; background: #fff; }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  .sub { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
+  input[type=text], input[type=password] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  button { font-size: 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 8px 12px; cursor: pointer; }
+  button.pri { background: var(--pri); color: #fff; border-color: var(--pri); width: 100%; margin-top: 12px; }
+  button.pri:disabled { opacity: .6; cursor: default; }
+  button.link { border: none; background: none; color: var(--pri); padding: 4px 0; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .msg { font-size: 12px; margin-top: 8px; }
+  .msg.bad { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .who { font-weight: 600; }
+  .muted { color: var(--muted); font-size: 12px; }
+  /* công tắc bật/tắt */
+  .switch { position: relative; display: inline-block; width: 46px; height: 26px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #cfcfd6; border-radius: 26px; transition: .2s; }
+  .slider::before { content: ""; position: absolute; height: 20px; width: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  input:checked + .slider { background: var(--ok); }
+  input:checked + .slider::before { transform: translateX(20px); }
+  .info { font-size: 12px; color: var(--muted); margin-top: 8px; white-space: pre-wrap; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .live { color: var(--ok); font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Tự xuất HĐ sang KiotViet</h1>
+  <p class="sub">Máy trạm tự lấy hóa đơn điện thoại gửi và xuất sang KiotViet — kể cả khi không mở web Quản lý.</p>
+
+  <!-- Chưa đăng nhập -->
+  <form id="login" hidden>
+    <label class="f" for="u">Tên đăng nhập nhân viên</label>
+    <input id="u" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    <label class="f" for="p">Mật khẩu</label>
+    <input id="p" type="password" autocomplete="current-password" />
+    <button class="pri" id="loginBtn" type="submit">Đăng nhập máy trạm</button>
+    <div class="hint">Dùng tài khoản nhân viên có quyền “Chuyển hóa đơn / Nhập kho”. Mật khẩu chỉ lưu dưới dạng phiên đăng nhập trong máy này, không gửi đi đâu khác ngoài máy chủ.</div>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+
+  <!-- Đã đăng nhập -->
+  <div id="panel" hidden>
+    <div class="card">
+      <div class="row">
+        <div style="flex:1">
+          <div class="who" id="who">—</div>
+          <div class="muted">Máy trạm đã đăng nhập</div>
+        </div>
+        <button class="link" id="logout" type="button">Đăng xuất</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label class="row" style="cursor:pointer">
+        <span style="flex:1"><b>Máy này tự xuất HĐ</b><br><span class="muted">Tự lấy hóa đơn “Chờ máy tính xuất” và chuyển sang KiotViet</span></span>
+        <span class="switch"><input type="checkbox" id="enabled" /><span class="slider"></span></span>
+      </label>
+      <div class="info" id="info"></div>
+      <div class="row" style="margin-top:6px;gap:14px">
+        <button class="link" id="runNow" type="button">Kiểm tra ngay</button>
+        <button class="link" id="showWorker" type="button" hidden>Xem cửa sổ KiotViet</button>
+      </div>
+    </div>
+
+    <div class="card" id="stuckCard" hidden>
+      <div class="muted" style="margin-bottom:6px">⚠️ Đang kẹt một phiên chuyển chưa xong<span id="stuckCode"></span>. Nếu điền lỗi hoặc chưa thanh toán được, hủy phiên để nhận hóa đơn khác.</div>
+      <button id="clearQueue" type="button">Hủy phiên đang dở</button>
+      <div class="hint">Nếu một phần hàng đã vào giỏ KiotViet, hãy xóa giỏ (hoặc mở hóa đơn mới bằng dấu + trên KiotViet) trước khi chuyển lại.</div>
+    </div>
+
+    <div class="hint">
+      <b>Không cần mở sẵn trang KiotViet:</b> khi có hóa đơn, tiện ích tự mở trang Bán hàng KiotViet trong một <b>cửa sổ riêng thu nhỏ</b>, tự điền và tự THANH TOÁN khi mọi thứ khớp, xong thì tự đóng. Bạn cứ làm việc khác bình thường.
+      Chỉ cần: máy bật, Chrome đang chạy và vẫn đăng nhập KiotViet. Có lỗi thì biểu tượng tiện ích hiện dấu <b>!</b>.
+      Khi đóng web Quản lý, máy kiểm tra mỗi ~1 phút; khi mở web Quản lý thì gần như tức thì.
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

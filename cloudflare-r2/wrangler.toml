@@ -1,0 +1,14 @@
+# Dành cho người dùng dòng lệnh (npx wrangler deploy). Dùng trang quản trị Cloudflare thì không cần file này.
+name = "beautystore-anh"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "beautystore-anh"
+
+[vars]
+SUPABASE_URL = "https://ystqiqkcyiwonkajkgfm.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlzdHFpcWtjeWl3b25rYWprZ2ZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MzY2MDIsImV4cCI6MjEwNzUxMjYwMn0.JEO_XQbOqxUxiGhosplnyfddHYdPchgRecEJX1yrXc4"
+# PUBLIC_BASE = "https://anh.tenshop.vn"   # bỏ dấu # khi đã gắn tên miền riêng cho kho R2
+MAX_UPLOAD_MB = "10"

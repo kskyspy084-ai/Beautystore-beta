@@ -1,0 +1,28 @@
+# Không đưa lên GitHub: dữ liệu kinh doanh, sao lưu, bí mật, file build
+*.xlsx
+!**/assets/import_templates/*.xlsx
+*.xls
+*.csv
+*.zip
+*.rar
+*.gz
+sao luu/
+_sao_luu_truoc_khi_sua_*/
+.env
+.env.*
+!.env.example
+.dev.vars
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.gradle/
+.kotlin/
+.idea/
+*.iml
+build/
+node_modules/
+.wrangler/
+.netlify/
+.DS_Store
+Thumbs.db
