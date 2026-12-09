@@ -22,6 +22,7 @@ const ALL_THEMES = [
   ['classic', 'Kem – thẻ đen', '#fbf6f7'],
   ['gold', 'Đen – vàng kim', '#0f0e0d'],
   ['noel', 'Giáng sinh', '#0d2a20'],
+  ['noel-sang', 'Giáng sinh sáng', '#f7f9fb'],
   ['tet', 'Tết Đinh Mùi', '#6d0c12']
 ]
 const read = (k) => { try { return localStorage.getItem(k) } catch { return null } }
@@ -30,19 +31,19 @@ let shopTheme = (() => { try { return JSON.parse(read('lp-theme-shop') || 'null'
 export const THEMES = []
 function listThemes() {
   THEMES.length = 0
-  ALL_THEMES.forEach((t) => { if (t[0] === shopTheme?.theme || ((t[0] !== 'noel' || NOEL) && (t[0] !== 'tet' || TET))) THEMES.push(t) })
+  ALL_THEMES.forEach((t) => { if (t[0] === shopTheme?.theme || ((!t[0].startsWith('noel') || NOEL) && (t[0] !== 'tet' || TET))) THEMES.push(t) })
 }
 listThemes()
 export function getTheme() {
   const mine = read('lp-theme'), at = Number(read('lp-theme-at')) || 0
   if (THEMES.some((x) => x[0] === mine) && !(shopTheme?.at > at)) return mine
   if (shopTheme && THEMES.some((x) => x[0] === shopTheme.theme)) return shopTheme.theme
-  return TET ? 'tet' : NOEL ? 'noel' : 'rose'
+  return TET ? 'tet' : NOEL ? 'noel-sang' : 'rose'
 }
 /** Shop cho phát nhạc nền trên trang khách không (web quản lý > Cài đặt > Giao diện trang khách) */
 export const shopMusic = () => shopTheme?.music !== false
 /** Giao diện lễ đang dùng ('noel' | 'tet' | null): có hoa/tuyết rơi và nhạc */
-export const festive = () => { const t = getTheme(); return t === 'noel' || t === 'tet' ? t : null }
+export const festive = () => { const t = getTheme(); return t === 'tet' ? t : t.startsWith('noel') ? 'noel' : null }
 export function applyTheme(t) {
   const th = ALL_THEMES.find((x) => x[0] === t) || ALL_THEMES[0]
   const root = document.documentElement

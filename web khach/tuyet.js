@@ -84,9 +84,46 @@ function flower(g, x, y, r, rot, c, alpha = 1) {
   g.drawImage(flowerSprites()[c], -r, -r, r * 2, r * 2); g.restore()
 }
 
+/** Ảnh hạt tuyết vẽ sẵn: nền sáng thì có viền xanh nhạt cho thấy rõ trên nền trắng; bông tinh thể 6 cánh cho lớp gần */
+const snowSprites = {}
+function snowSprite(light) {
+  if (snowSprites[light]) return snowSprites[light]
+  const c = document.createElement('canvas'), z = 32
+  c.width = c.height = z
+  const g = c.getContext('2d'), gr = g.createRadialGradient(z / 2, z / 2, 0, z / 2, z / 2, z / 2)
+  if (light) { gr.addColorStop(0, '#fff'); gr.addColorStop(0.38, '#fff'); gr.addColorStop(0.55, 'rgba(170,198,222,.42)'); gr.addColorStop(1, 'rgba(170,198,222,0)') }
+  else { gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)') }
+  g.fillStyle = gr; g.fillRect(0, 0, z, z)
+  return (snowSprites[light] = c)
+}
+const crystals = {}
+function crystalSprite(light) {
+  if (crystals[light]) return crystals[light]
+  const c = document.createElement('canvas'), z = 96, r = z * 0.42
+  c.width = c.height = z
+  const g = c.getContext('2d')
+  g.translate(z / 2, z / 2); g.lineCap = 'round'
+  const arms = () => {
+    for (let k = 0; k < 6; k++) {
+      g.save(); g.rotate(k * Math.PI / 3)
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r)
+      for (const [at, len] of [[0.38, 0.26], [0.62, 0.2], [0.82, 0.12]]) {
+        g.moveTo(0, -r * at); g.lineTo(-r * len, -r * (at + len * 0.8))
+        g.moveTo(0, -r * at); g.lineTo(r * len, -r * (at + len * 0.8))
+      }
+      g.stroke(); g.restore()
+    }
+    g.beginPath(); g.arc(0, 0, r * 0.12, 0, 7); g.stroke()
+  }
+  if (light) { g.strokeStyle = 'rgba(110,150,190,.7)'; g.lineWidth = 7; arms() }
+  g.strokeStyle = '#fff'; g.lineWidth = 3.6; arms()
+  return (crystals[light] = c)
+}
+
 /** kind: 'snow' tuyết bám thành lớp (Giáng sinh) | 'mai' hoa mai, hoa đào rơi và đậu lại từng bông (Tết) */
 export function startSnow(page, kind = 'snow') {
-  const MAI = kind === 'mai'
+  const MAI = kind === 'mai', LIGHT = document.documentElement.dataset.theme === 'noel-sang'
+  const BODY = LIGHT ? '#f4f9fd' : '#e3f2fd', EDGE = '#a9c1d6'
   if (!page || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {}
   const dpr = Math.min(2, devicePixelRatio || 1)
   const findBar = () => [...document.querySelectorAll('.pd-bar, .tabbar')].find((b) => b.offsetHeight)
@@ -110,11 +147,17 @@ export function startSnow(page, kind = 'snow') {
     c.width = Math.round(w * k); c.height = Math.round(h * k)
     c.style.width = w + 'px'; c.style.height = h + 'px'
     const g = c.getContext('2d')
-    g.scale(k, k); g.fillStyle = '#e3f2fd'      // hơi xanh để tách khỏi chữ trắng
+    g.scale(k, k); g.fillStyle = BODY      // hơi xanh để tách khỏi chữ trắng
     return g
   }
   const perch = (s, q) => flower(s.host.g, s.x + q.i, s.y + s.top[q.i] - q.r * 0.45, q.r, q.rot, q.c)
-  const column = (s, i) => { const d = s.dep[i]; if (d > 0.15) s.host.g.fillRect(s.x + i, s.y + s.top[i] - d, 1, d + 0.7) }
+  const column = (s, i) => {
+    const d = s.dep[i]
+    if (d <= 0.15) return
+    const g = s.host.g, x = s.x + i, y = s.y + s.top[i] - d
+    g.fillRect(x, y, 1, d + 0.7)
+    if (LIGHT) { g.fillStyle = EDGE; g.fillRect(x, y, 1, 0.8); g.fillStyle = BODY }      // nền trắng: viền mép để thấy lớp tuyết
+  }
 
   function scan() {
     if (dead) return
@@ -167,7 +210,7 @@ export function startSnow(page, kind = 'snow') {
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange()
       for (let t; (t = walk.nextNode());) {
         const el = t.parentElement
-        if (!t.data.trim() || el.closest('.art, .badge, phao-hoa')) continue
+        if (!t.data.trim() || el.closest('.art, .badge, phao-hoa, .noel-card')) continue
         const st = getComputedStyle(el), size = parseFloat(st.fontSize), thin = size < 15 || /\d[.,]\d{3}/.test(t.data),      // chữ nhỏ và giá tiền: tuyết mỏng cho dễ đọc
            box = el.getBoundingClientRect()
         if (!box.width || far(el, box)) continue
@@ -177,7 +220,7 @@ export function startSnow(page, kind = 'snow') {
           const r = range.getClientRects()[0]
           if (!r || r.width < 2 || (st.overflow === 'hidden' && r.top > box.bottom - 4)) continue
           const word = st.textTransform === 'uppercase' ? m[0].toUpperCase() : m[0]
-          if (MAI && thin) continue      // chữ nhỏ: không cho hoa đậu che chữ
+          if ((MAI || LIGHT) && thin) continue      // chữ nhỏ: không cho hoa đậu / tuyết trắng che dấu chữ
           add(el, r, wordShape(word, font, Math.ceil(r.width), Math.ceil(r.height)), 't' + word + size, thin ? 1.1 : Math.min(3.2, size * 0.14), thin ? 0.25 : 0.6)
         }
       }
@@ -196,11 +239,18 @@ export function startSnow(page, kind = 'snow') {
   const fresh = (f, first) => {
     const z = Math.random()
     if (MAI) { f.r = 4 + z * 3.5; f.v = 26 + z * 30; f.rot = Math.random() * 6.3; f.vr = (Math.random() - 0.5) * 2.4; f.c = Math.random() * FLOWERS.length | 0 }
-    else { f.r = 1 + z * 1.7; f.v = 45 + z * 55 }
+    else { f.r = (LIGHT ? 1.5 : 1) + z * (LIGHT ? 1.6 : 1.9); f.v = 45 + z * 55 }
+    f.z = z
     f.x = Math.random() * W; f.y = first ? -Math.random() * H : -6
     f.a = Math.random() * 6.3; f.s = (MAI ? 16 : 8) + Math.random() * 14; f.from = Math.random() * H * 0.95; f.o = 0.55 + z * 0.4; f.on = true
     return f
   }
+  // bông tuyết tinh thể to ở lớp gần: rơi chậm, xoay, không bám lại
+  const big = MAI ? [] : Array.from({ length: Math.max(6, Math.min(14, W / 40 | 0)) }, () => ({}))
+  const freshBig = (f, first) => Object.assign(f, { x: Math.random() * W, y: first ? -Math.random() * H : -20, r: 6 + Math.random() * 7, v: 22 + Math.random() * 22,
+    a: Math.random() * 6.3, s: 10 + Math.random() * 16, rot: Math.random() * 6.3, vr: (Math.random() - 0.5) * 1.2, o: 0.75 + Math.random() * 0.25, z: 1, on: true })
+  big.forEach((f) => freshBig(f, true))
+  let wind = 0, lift = 0, prevY = scrollY
   const flakes = Array.from({ length: MAI ? Math.max(26, Math.min(70, W * 0.075 | 0)) : Math.max(90, Math.min(220, W * 0.24 | 0)) }, () => fresh({}, true))
 
   function land(s, i, r) {
@@ -247,23 +297,40 @@ export function startSnow(page, kind = 'snow') {
     getTop.head = hr && hr.top <= 1 ? hr.bottom : -1e9
     getTop.bar = hosts.find((h) => h.el === bar)?.r.top ?? 1e9
     g.clearRect(0, 0, W, H)
+    wind *= Math.pow(0.9, dt * 60)
+    const up = lift; lift = 0
     let live = 0
     for (const f of flakes) {
       if (!f.on) { if (now < until) fresh(f); else continue }
       live++
       const y0 = f.y
-      f.y += f.v * dt; f.a += dt; f.x += Math.sin(f.a) * f.s * dt
+      f.y += f.v * dt - up * (0.12 + 0.3 * f.z); f.a += dt; f.x += (Math.sin(f.a) * f.s + wind * (0.5 + f.z)) * dt
+      if (f.x < -10) f.x += W + 20; else if (f.x > W + 10) f.x -= W + 20
       // mỗi hạt chỉ bám từ một độ cao riêng, để tuyết phủ đều cả màn hình
       if (f.y > H + 6 || (f.y > f.from && hit(f, y0))) { f.on = false; continue }
       if (f.y < -4) continue
       if (MAI) { f.rot += f.vr * dt; flower(g, f.x, f.y, f.r, f.rot, f.c, 0.95); continue }
       g.globalAlpha = f.o
-      g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.3); g.fill()
+      const sp = snowSprite(LIGHT), R = f.r * 1.9
+      g.drawImage(sp, f.x - R, f.y - R, R * 2, R * 2)
     }
+    const cs = big.length && crystalSprite(LIGHT)
+    for (const f of big) {
+      if (!f.on) { if (now < until) freshBig(f); else continue }
+      live++
+      f.y += f.v * dt - up * 0.55; f.a += dt * 0.7; f.rot += f.vr * dt; f.x += (Math.sin(f.a) * f.s + wind * 1.6) * dt
+      if (f.x < -20) f.x += W + 40; else if (f.x > W + 20) f.x -= W + 40
+      if (f.y > H + 20) { f.on = false; continue }
+      g.save(); g.globalAlpha = f.o; g.translate(f.x, f.y); g.rotate(f.rot); g.drawImage(cs, -f.r, -f.r, f.r * 2, f.r * 2); g.restore()
+    }
+    g.globalAlpha = 1
     if (live || now < until) raf = requestAnimationFrame(frame)
   }
   const wake = () => { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(frame) } }
-  const onScroll = () => { lastScroll = performance.now(); if (Math.abs(scrollY - scanY) > innerHeight * 0.6) later(); until = Math.max(until, lastScroll + MORE); wake() }
+  const onScroll = () => {
+    const dy = scrollY - prevY; prevY = scrollY
+    lift += dy; wind = Math.max(-90, Math.min(90, wind + dy * 0.6))      // cuộn trang: tuyết trôi theo, có gió
+    lastScroll = performance.now(); if (Math.abs(scrollY - scanY) > innerHeight * 0.6) later(); until = Math.max(until, lastScroll + MORE); wake() }
   const onSize = () => { fit(); later() }
 
   /** Banner tự đổi chữ 5 giây một lần: chỉ đo lại riêng banner */

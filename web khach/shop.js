@@ -8,6 +8,7 @@ import { InstallCard } from './install.js'
 import { PushCard } from './push.js'
 import { HomeTour, HelpBtn } from './tour.js'
 import { buildIndex, search } from './search.js'
+import { NoelCard } from './noel.js'
 import { RatingLine, Countdown, VoucherShelf, CheckinCard, useProductState, FavButton, NotifyButton, Reviews } from './engage.js'
 
 // ---------- Dữ liệu ----------
@@ -123,7 +124,7 @@ function Card({ pid, name, brand, url, rank, price, original, percent, note, out
       ${plus}
     <//>
     <div class="pc-body">
-      <div class="pc-brand">${brand || ' '}</div>
+      <div class="pc-brand">${brand && brand !== 'Khác' ? brand : ' '}</div>
       <div class="pc-name clamp2">${name}</div>
       ${pid && html`<${RatingLine} id=${pid} />`}
       ${note}
@@ -296,7 +297,7 @@ export function Home() {
   const first = (accountName(a) || '').trim().split(/\s+/).pop()
   const Sect = ({ t, href }) => html`<div class="sect"><h2>${t}</h2>${href && html`<a href=${href}>Xem tất cả<${Icon} n="chev" size="16px" /></a>`}</div>`
 
-  const noel = getTheme() === 'noel', tet = getTheme() === 'tet'
+  const noel = getTheme().startsWith('noel'), tet = getTheme() === 'tet'
   return html`<div class="page home">
     <div class="home-top">
       <div class="row">
@@ -306,6 +307,7 @@ export function Home() {
         <${HelpBtn} />
       </div>
     </div>
+    ${noel && html`<${NoelCard} />`}
     <div class="wide2">
       ${notices.length > 0 && html`<${Notices} items=${notices} />`}
       ${st.session && html`<div class="col" style="gap:16px"><${CheckinCard} /></div>`}
