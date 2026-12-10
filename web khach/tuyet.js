@@ -348,7 +348,7 @@ export function startSnow(page, kind = 'snow') {
     let real = false, ad = null
     for (const m of list) {
       const t = m.target.nodeType === 1 ? m.target : m.target.parentElement
-      if (!t || t.closest('phao-hoa')) continue
+      if (!t || t.closest('phao-hoa, .noel-card')) continue      // đồng hồ đếm ngược nhảy số mỗi giây: không đo lại cả trang (thẻ đổi cỡ thì ResizeObserver lo)
       const nodes = [...m.addedNodes, ...m.removedNodes]
       if (nodes.length && nodes.every((n) => n.className === 'tuyet-lop')) continue
       if (t.closest('.notice')) ad = t.closest('.notice'); else real = true

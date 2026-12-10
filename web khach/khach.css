@@ -1061,3 +1061,8 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="noel-sang"] body::before, :root[data-theme="noel-sang"] body::after, :root[data-theme="noel-sang"] .hello-sub, :root[data-theme="noel-sang"] .search.fake, .noel-card::after, .qua, .nc-hint, .nc-d b { animation: none; }
 }
+
+/* trái tim yêu thích: nhãn điểm thưởng khi thích sản phẩm đã mua */
+.iconbtn.fav { position: relative; }
+.fav-pts { position: absolute; right: -6px; top: -6px; min-width: 18px; padding: 1px 4px; border-radius: 9px; background: var(--pri, #c2185b); color: #fff;
+  font-size: 10px; line-height: 14px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none; }

@@ -116,6 +116,9 @@ export const useProductState = (id) => useLoad(() => (S.session ? rpc('my_produc
 async function setFav(id, row) {
   // row: null = bỏ yêu thích; {notify} = lưu / cập nhật
   if (!row) return q(sb.from('product_favorites').delete().eq('product_id', id))
+  // like_product: lưu yêu thích + cộng điểm nếu đã mua (server/diem_thich_san_pham.sql); máy chủ chưa có hàm thì lưu như cũ
+  try { return await rpc('like_product', { p_product_id: Number(id), p_notify: !!row.notify }) }
+  catch (e) { if (!/like_product|function|schema cache/i.test(e?.message || '')) throw e }
   return q(sb.from('product_favorites').upsert({ product_id: id, notify: !!row.notify }, { onConflict: 'auth_id,product_id' }))
 }
 export function FavButton({ id, st }) {
@@ -123,10 +126,14 @@ export function FavButton({ id, st }) {
   if (!v) return null
   async function toggle() {
     if (!v.login) { toast('Đăng nhập để lưu sản phẩm yêu thích'); go('member'); return }
-    try { await setFav(id, v.favorite ? null : { notify: v.notify }); toast(v.favorite ? 'Đã bỏ khỏi yêu thích' : 'Đã lưu vào yêu thích'); st.reload() }
+    try {
+      const r = await setFav(id, v.favorite ? null : { notify: v.notify })
+      toast(v.favorite ? 'Đã bỏ khỏi yêu thích' : r?.points > 0 ? `Đã lưu vào yêu thích · +${r.points} điểm` : 'Đã lưu vào yêu thích'); st.reload()
+    }
     catch (e) { toast(friendly(e)) }
   }
-  return html`<button type="button" class=${'iconbtn fav' + (v.favorite ? ' on' : '')} aria-pressed=${!!v.favorite} aria-label=${v.favorite ? 'Bỏ yêu thích' : 'Lưu yêu thích'} onClick=${toggle}><${Icon} n="heart" /></button>`
+  return html`<button type="button" class=${'iconbtn fav' + (v.favorite ? ' on' : '')} aria-pressed=${!!v.favorite} aria-label=${v.favorite ? 'Bỏ yêu thích' : 'Lưu yêu thích' + (v.like_points > 0 ? ` (+${v.like_points} điểm)` : '')}
+    title=${!v.favorite && v.like_points > 0 ? `Thích sản phẩm bạn đã mua: +${v.like_points} điểm` : ''} onClick=${toggle}><${Icon} n="heart" />${!v.favorite && v.like_points > 0 ? html`<b class="fav-pts">+${v.like_points}</b>` : ''}</button>`
 }
 export function NotifyButton({ id, st }) {
   const v = st.data

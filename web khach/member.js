@@ -201,7 +201,7 @@ export function Member() {
 }
 const txLabel = (t) => ({ EARN: 'Tích điểm', REDEEM_ORDER: 'Dùng điểm khi mua', REDEEM_GIFT: 'Đổi quà', REVERSE: 'Điều chỉnh do hủy đơn',
   GIFT_REFUND: 'Hoàn điểm đổi quà', REDEEM_VOUCHER: 'Đổi voucher', VOUCHER_REFUND: 'Hoàn điểm hủy voucher',
-  ADJUST: 'Điều chỉnh', OPENING: 'Số dư đầu kỳ', CHECKIN: 'Điểm danh', REVIEW: 'Đánh giá sản phẩm' }[t] || t || '')
+  ADJUST: 'Điều chỉnh', OPENING: 'Số dư đầu kỳ', CHECKIN: 'Điểm danh', REVIEW: 'Đánh giá sản phẩm', LIKE: 'Yêu thích sản phẩm' }[t] || t || '')
 
 function ProfileDialog({ a, onClose }) {
   const [bday, setBday] = useState(formatBirthday(a.birthday))
