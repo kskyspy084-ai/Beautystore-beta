@@ -1,7 +1,7 @@
 ﻿# Đồng bộ dự án BeautyStore lên GitHub (chạy sau mỗi lần sửa):
 #   - toàn bộ dự án      -> github.com/kskyspy084-ai/Beautystore-beta
-#   - thư mục web quan ly -> github.com/kskyspy084-ai/web-quan-ly
-#   - thư mục web khach   -> github.com/kskyspy084-ai/web-khach
+#   - thư mục web quan ly -> github.com/kskyspy084-ai/mploanphuong-ql
+#   - thư mục web khach   -> github.com/kskyspy084-ai/mploanphuong-kh
 # Cách chạy: bấm chuột phải file này > Run with PowerShell, hoặc chạy dong-bo-github.cmd
 param([string]$GhiChu = "")
 
@@ -24,8 +24,8 @@ git push origin main
 if ($LASTEXITCODE -ne 0) { throw "Không đẩy được dự án chính" }
 
 $webs = @(
-  @{ Folder = 'web quan ly'; Remote = 'web-quan-ly'; Branch = 'tach-web-quan-ly' },
-  @{ Folder = 'web khach';   Remote = 'web-khach';   Branch = 'tach-web-khach' }
+  @{ Folder = 'web quan ly'; Remote = 'mploanphuong-ql'; Branch = 'tach-web-quan-ly' },
+  @{ Folder = 'web khach';   Remote = 'mploanphuong-kh';   Branch = 'tach-web-khach' }
 )
 foreach ($w in $webs) {
   Write-Host "Đẩy '$($w.Folder)' -> $($w.Remote)..." -ForegroundColor Cyan
