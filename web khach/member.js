@@ -21,7 +21,7 @@ function ThemePicker() {
     </div>
   </div>`
 }
-import { loadGifts, MemberCard } from './shop.js'
+import { loadGifts, MemberCard, Suggest } from './shop.js'
 import { CheckinCard } from './engage.js'
 import { InstallCard, InstallDialog, env, installNow } from './install.js'
 import { PushCard } from './push.js'
@@ -525,6 +525,7 @@ export function Hold() {
     return html`<div><${Header} title="Giỏ giữ hàng" />
       <${Empty}>Giỏ giữ hàng đang trống. Chọn sản phẩm rồi bấm "Thêm vào giỏ giữ hàng".<//>
       <div class="center col" style="align-items:center"><a class="btn out sm" href="#/catalog">Xem sản phẩm</a><a class="link" style="padding:12px" href="#/reservations">Xem đơn giữ hàng của tôi</a></div>
+      <div class="page" style="padding-top:8px"><${Suggest} title="Gợi ý cho bạn" /></div>
     </div>`
   }
   return html`<div>

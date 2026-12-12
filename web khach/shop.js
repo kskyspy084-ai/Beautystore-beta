@@ -286,7 +286,13 @@ export function Home() {
   const posts = useLoad(loadPosts)
   const banners = { data: (posts.data || []).filter((b) => b.personal || b.kind === 'BANNER') }
   const deals = useLoad(() => loadDeals(null))
+  const cats = useLoad(loadCategories)
+  const groups = useMemo(() => catTree(cats.data).groups.filter((g) => g.name !== 'Sản phẩm khác'), [cats.data])
+  const brands = useLoad(() => q(sb.from('v_brands').select('*').order('product_count', { ascending: false }).limit(20)).then((l) => l.filter((b) => b.brand && b.brand !== 'Khác').slice(0, 12)).catch(() => []))
   useEffect(() => { if (S.session) refreshAccount().catch(() => {}) }, [])
+  // Bấm danh mục / thương hiệu: mở trang Sản phẩm đã lọc sẵn (bỏ bộ lọc cũ)
+  const openCat = (id) => { Object.assign(catState, { query: '', child: null, brand: null, group: id, saved: null, y: 0 }); S.catalogGroup = id; go('catalog') }
+  const openBrand = (b) => { Object.assign(catState, { query: '', group: null, child: null, brand: b, saved: null, y: 0 }); go('catalog') }
 
   const now = Date.now()
   const notices = [
@@ -303,20 +309,27 @@ export function Home() {
       <div class="row">
         <span class="logo-sm home-logo logo-fx"><img src="logo-nho.png" alt="" /><phao-hoa nho></phao-hoa></span>
         <div class="grow"><div class="hello">${first ? html`Xin chào, <b>${first}</b>` : 'Xin chào quý khách'}</div><div class="hello-sub">${tet ? 'Chúc mừng năm mới · Xuân Đinh Mùi' : noel ? 'Chúc bạn Giáng sinh an lành' : 'Hôm nay bạn muốn làm đẹp gì?'}</div></div>
-        <${ChatLink} />
+        <${ChatLink} label=${false} />
         <${HelpBtn} />
       </div>
     </div>
+    <button type="button" class="search fake home-search" onClick=${() => go('catalog')}><${Icon} n="search" /><span>Tìm son, kem chống nắng, thương hiệu…</span></button>
+    ${groups.length > 0 && html`<div class="cats" role="list" aria-label="Danh mục">${groups.map((g) => html`<button type="button" role="listitem" key=${g.id} class="cat-tile" onClick=${() => openCat(g.id)}>
+      <span class="c">${g.icon ? html`<span class="e">${g.icon}</span>` : html`<${Icon} n=${iconFor(g.name)} />`}</span><span class="l">${g.name}</span></button>`)}</div>`}
     ${noel && html`<${NoelCard} />`}
     <div class="wide2">
       ${notices.length > 0 && html`<${Notices} items=${notices} />`}
       ${st.session && html`<div class="col" style="gap:16px"><${CheckinCard} /></div>`}
     </div>
-    <button type="button" class="search fake home-search" onClick=${() => go('catalog')}><${Icon} n="search" /><span>Tìm son, kem chống nắng, thương hiệu…</span></button>
     <${FlashSale} deals=${deals.data} />
     ${(best.data || []).length > 0 && html`<div class="col" style="gap:10px">
       <${Sect} t="Bán chạy" href="#/catalog" />
       <div class="hscroll">${best.data.map((p) => html`<${Tile} key=${'b' + p.id} p=${p} rank=${p.sales_rank <= 10 ? p.sales_rank : null} />`)}</div>
+    </div>`}
+    ${(brands.data || []).length > 0 && html`<div class="col" style="gap:10px">
+      <${Sect} t="Thương hiệu nổi bật" />
+      <div class="brand-row">${brands.data.map((b) => html`<button type="button" key=${b.brand} class="brand-pill" onClick=${() => openBrand(b.brand)}>
+        <b>${b.brand}</b><small>${b.product_count} sản phẩm</small></button>`)}</div>
     </div>`}
     ${(deals.data || []).some((d) => !d.flash) && html`<div class="col" style="gap:10px">
       <${Sect} t="Đang giảm giá" href="#/offers" />
@@ -329,6 +342,16 @@ export function Home() {
     <${InstallCard} />
     ${st.session && html`<${PushCard} compact />`}
     <${HomeTour} auto />
+  </div>`
+}
+
+/** Hàng "bán chạy" dùng làm gợi ý ở trang đang trống (Ưu đãi chưa có chương trình, giỏ trống) */
+export function Suggest({ title = 'Đang bán chạy' }) {
+  const best = useLoad(() => q(sb.from('v_best_sellers').select('*').order('sales_rank').limit(60)).then(withPhoto).catch(() => []))
+  if (!(best.data || []).length) return null
+  return html`<div class="col" style="gap:10px">
+    <div class="sect"><h2>${title}</h2><a href="#/catalog">Xem tất cả<${Icon} n="chev" size="16px" /></a></div>
+    <div class="hscroll">${best.data.map((p) => html`<${Tile} key=${'s' + p.id} p=${p} />`)}</div>
   </div>`
 }
 
@@ -592,6 +615,20 @@ export function Offers() {
   const posts = useLoad(loadPosts)
   const [open, setOpen] = useState({})
   const now = Date.now()
+  const none = kind == null && deals.data?.length === 0 && promos.data?.length === 0 && posts.data?.length === 0
+  if (none) return html`<div>
+    <${Header} title="Ưu đãi"><${HoldButton} /><//>
+    <div class="page" style="padding-top:4px;gap:16px">
+      <div class="card empty-offer">
+        <div class="eo-ic"><${Icon} n="tag" /></div>
+        <div class="grow col" style="gap:4px">
+          <div class="bold">Shop đang chuẩn bị ưu đãi mới</div>
+          <div class="small muted">Khi có khuyến mại, giảm giá hay voucher, shop sẽ đăng ở đây. Bật thông báo ở mục Thành viên để không bỏ lỡ.</div>
+        </div>
+      </div>
+      <${Suggest} />
+    </div>
+  </div>`
   return html`<div>
     <${Header} title="Ưu đãi"><${HoldButton} /><//>
     <div class="page" style="padding-top:4px;gap:12px">

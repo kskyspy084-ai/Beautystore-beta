@@ -1066,3 +1066,37 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
 .iconbtn.fav { position: relative; }
 .fav-pts { position: absolute; right: -6px; top: -6px; min-width: 18px; padding: 1px 4px; border-radius: 9px; background: var(--pri, #c2185b); color: #fff;
   font-size: 10px; line-height: 14px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none; }
+
+/* ======================================================================
+   TRANG CHỦ GỌN + ĐỦ NỘI DUNG (12/2026): ô tìm kiếm lên đầu, hàng danh mục, thương hiệu nổi bật
+   ====================================================================== */
+.home-top + .home-search { margin-top: -8px; }
+:root[data-theme^="noel"] .home-top + .home-search { margin-top: 24px; }
+:root[data-theme="noel-sang"] .home-top + .home-search { margin-top: 36px; }
+:root[data-theme="tet"] .home-top + .home-search { margin-top: 36px; }
+.home .home-search + .cats { margin-top: -6px; }
+.cat-tile { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
+.cat-tile .c .e { font-size: 26px; line-height: 1; }
+/* thương hiệu: các viên chữ cuộn ngang */
+.brand-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 2px 20px 4px; }
+.brand-row::-webkit-scrollbar { display: none; }
+.brand-pill { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 14px; border-radius: 14px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink); font: inherit; text-align: left; }
+.brand-pill b { font-size: 14px; white-space: nowrap; }
+.brand-pill small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.brand-pill:active { transform: scale(.97); }
+@media (min-width: 900px) { .brand-row { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; } }
+/* trang Ưu đãi khi chưa có chương trình nào */
+.empty-offer { display: flex; gap: 14px; align-items: center; }
+.empty-offer .eo-ic { width: 52px; height: 52px; border-radius: 16px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
+.empty-offer .eo-ic svg { width: 26px; height: 26px; }
+
+/* Đầu trang chủ trên điện thoại: lời chào 1 dòng, khi cuộn xuống thì giấu dòng chúc và rừng thông cho gọn */
+@media (max-width: 899px) {
+  .home-top .grow { min-width: 0; }
+  .hello { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hello-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root.cuon .hello-sub { display: none; }
+  :root.cuon[data-theme="noel"] .home-top { padding-bottom: 12px; }
+  :root.cuon[data-theme="noel"] .home-top::before { display: none; }
+}
