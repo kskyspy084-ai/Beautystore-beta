@@ -1100,3 +1100,12 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
   :root.cuon[data-theme="noel"] .home-top { padding-bottom: 12px; }
   :root.cuon[data-theme="noel"] .home-top::before { display: none; }
 }
+
+/* Điểm danh: đã nhận hôm nay -> thẻ 1 dòng (bấm để mở 7 ô); xong ngày thứ 7 -> báo hoàn thành chuỗi */
+.checkin .row[role="button"] { cursor: pointer; }
+.ck-done { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.ck-chev { font-style: normal; font-size: 18px; line-height: 1; display: inline-block; transform: rotate(90deg); transition: transform .2s; opacity: .7; }
+.ck-chev.up { transform: rotate(-90deg); }
+.checkin.ck-small { padding-top: 10px; padding-bottom: 10px; }
+.checkin.ck-small .ck-ic { width: 34px; height: 34px; border-radius: 10px; }
+.ck-full .ck-ic { font-size: 20px; background: linear-gradient(150deg, #fff3cd, #f7d57f); }

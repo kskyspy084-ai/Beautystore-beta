@@ -82,6 +82,7 @@ export function VoucherShelf({ posts, reload, title = 'Mã giảm giá' }) {
 export function CheckinCard() {
   const st = useLoad(() => rpc('checkin_status'), [!!S.session])
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
   const v = st.data
   if (!v || v.enabled === false) return null
   const doneDays = v.done ? v.streak : (v.streak >= 7 ? 0 : v.streak)
@@ -98,15 +99,22 @@ export function CheckinCard() {
       st.reload(); refreshAccount().catch(() => {})
     } catch (e) { toast(friendly(e)) } finally { setBusy(false) }
   }
-  return html`<div class="card checkin">
-    <div class="row" style="gap:10px">
-      <span class="ck-ic"><${Icon} n="gift" /></span>
-      <div class="grow"><div class="bold">Điểm danh mỗi ngày</div>
-        <div class="xs muted">${v.done ? `Đã nhận hôm nay · chuỗi ${v.streak}/7 ngày` : `+${per} điểm mỗi ngày` + (bonus > 0 ? `, ngày thứ 7 thưởng thêm +${bonus}` : '')}</div></div>
-      <button type="button" class="btn sm" disabled=${busy || v.done} onClick=${check}>${v.done ? '✓ Đã nhận' : !v.login ? 'Đăng nhập' : 'Điểm danh'}</button>
+  const full = v.done && v.streak >= 7          // hôm nay vừa xong ngày thứ 7: mai bắt đầu chuỗi mới
+  const small = v.done && !open                 // đã nhận hôm nay: thu thẻ còn 1 dòng, bấm để xem 7 ô
+  const sub = full ? 'Hoàn thành chuỗi 7 ngày · mai bắt đầu chuỗi mới'
+    : v.done ? `Đã nhận hôm nay · chuỗi ${v.streak}/7 ngày · mai quay lại nhé`
+      : `+${per} điểm mỗi ngày` + (bonus > 0 ? `, ngày thứ 7 thưởng thêm +${bonus}` : '')
+  return html`<div class=${'card checkin' + (small ? ' ck-small' : '') + (full ? ' ck-full' : '')}>
+    <div class="row" style="gap:10px" role=${v.done ? 'button' : null} tabindex=${v.done ? 0 : null} aria-expanded=${v.done ? open : null}
+      onClick=${v.done ? () => setOpen((o) => !o) : null}>
+      <span class="ck-ic">${full ? '🎉' : html`<${Icon} n="gift" />`}</span>
+      <div class="grow" style="min-width:0"><div class="bold">${full ? 'Hoàn thành chuỗi điểm danh!' : 'Điểm danh mỗi ngày'}</div>
+        <div class="xs muted">${sub}</div></div>
+      ${v.done ? html`<span class="ck-done">✓ Đã nhận<i class=${'ck-chev' + (open ? ' up' : '')}>›</i></span>`
+        : html`<button type="button" class="btn sm" disabled=${busy} onClick=${check}>${!v.login ? 'Đăng nhập' : 'Điểm danh'}</button>`}
     </div>
-    <div class="ck-days">${[1, 2, 3, 4, 5, 6, 7].map((i) => html`<div key=${i} class=${'ck-d' + (i <= doneDays ? ' on' : '') + (i === today ? ' today' : '') + (i === 7 ? ' big' : '')}>
-      <span>${i <= doneDays ? '✓' : '+' + pts(i)}</span><small>${i === today ? 'Hôm nay' : 'Ngày ' + i}</small></div>`)}</div>
+    ${!small && html`<div class="ck-days">${[1, 2, 3, 4, 5, 6, 7].map((i) => html`<div key=${i} class=${'ck-d' + (i <= doneDays ? ' on' : '') + (i === today ? ' today' : '') + (i === 7 ? ' big' : '')}>
+      <span>${i <= doneDays ? '✓' : '+' + pts(i)}</span><small>${i === today ? 'Hôm nay' : 'Ngày ' + i}</small></div>`)}</div>`}
   </div>`
 }
 
