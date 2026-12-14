@@ -3,22 +3,24 @@ import {
   html, useState, useEffect, sb, q, rpc, S, emit, useStore, go, back, useLoad, Loaded, toast, Icon, Header, HoldButton, Art, Price, TierChip, Tag,
   Loading, Empty, ErrorBox, Qr, Dialog, BirthdayInput, vnd, num, fmtDate, fmtDateTime, mult, shortMoney, normalizePhone, emailOf, friendly,
   parseBirthday, formatBirthday, isBirthdayToday, GENDERS, genderLabel, accountPoints, accountName, refreshAccount, logout,
-  THEMES, getTheme, setTheme
+  THEMES, getTheme, setTheme, is3d, set3d
 } from './core.js'
 
 /** Chọn giao diện web (lưu trên máy khách) */
 function ThemePicker() {
   useStore()                      // giao diện shop chọn tải về sau: vẽ lại cho đúng
   const [, tick] = useState(0)
-  const cur = getTheme()
+  const cur = getTheme(), co3d = is3d()
   const name = (THEMES.find((t) => t[0] === cur) || [])[1] || ''
   return html`<div class="card theme-card">
     <div class="grow"><div class="bold">Giao diện</div><div class="small muted">${name}</div></div>
-    <div class="themes" role="radiogroup" aria-label="Giao diện">
+    ${THEMES.length > 1 && html`<div class="themes" role="radiogroup" aria-label="Giao diện">
       ${THEMES.map(([k, label]) => html`<button key=${k} type="button" role="radio" aria-checked=${cur === k} aria-label=${label} title=${label} class=${'theme-opt' + (cur === k ? ' on' : '')}
         onClick=${() => { setTheme(k); tick((n) => n + 1) }}>
         <span class=${'theme-sw sw-' + k}><i></i><b></b></span></button>`)}
-    </div>
+    </div>`}
+    <label class="row bat-3d"><span class="grow"><span class="bold">Cửa hàng 3D</span><span class="small muted">Dạo trong cửa hàng 3D, sơn theo giao diện đang chọn</span></span>
+      <input type="checkbox" role="switch" class="cong-tac" checked=${co3d} onChange=${(e) => { set3d(e.target.checked); tick((n) => n + 1) }} /></label>
   </div>`
 }
 import { loadGifts, MemberCard, Suggest } from './shop.js'

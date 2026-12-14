@@ -1283,3 +1283,14 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
 @keyframes lp-vao-trai { from { transform: perspective(1200px) translateX(-100%) rotateY(-70deg); } }
 @keyframes lp-ra-phai { to { transform: perspective(1200px) translateX(100%) rotateY(70deg); } }
 @keyframes lp-bay-len { from { transform: perspective(900px) translateZ(-260px) translateY(10%); opacity: 0; } }
+/* Trang chạy trong màn hình của shop 3D: không có thanh dưới, không có khoảng an toàn của điện thoại */
+.man .shell { padding-bottom: 24px; }
+.man { --safe-top: 0px; }
+/* công tắc Cửa hàng 3D trong mục Giao diện (trang Thành viên) */
+.theme-card { flex-wrap: wrap; }
+.bat-3d { flex-basis: 100%; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.bat-3d .grow { display: grid; gap: 2px; }
+.cong-tac { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: var(--line-2); cursor: pointer; transition: background .2s; }
+.cong-tac::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.cong-tac:checked { background: var(--accent); }
+.cong-tac:checked::after { transform: translateX(18px); }

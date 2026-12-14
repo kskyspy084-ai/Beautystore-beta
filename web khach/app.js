@@ -1,6 +1,6 @@
 // Trang web cho khách hàng Mỹ Phẩm Loan Phương: đủ tính năng như app khách (Android / iOS)
 import './phao-hoa.js'
-import { html, render, useState, useEffect, useRef, sb, S, emit, useStore, useRoute, go, Icon, getTheme, festive, shopMusic, holdCount, refreshAccount, loadStore, logout, friendly, Loading } from './core.js'
+import { html, render, useState, useEffect, useRef, sb, S, emit, MAN, useStore, useRoute, go, Icon, getTheme, festive, shopMusic, holdCount, refreshAccount, loadStore, logout, friendly, Loading, is3d } from './core.js'
 import { Home, Catalog, Product, Offers, openGamePage, Snow } from './shop.js'
 import { Chat, watchChatUnread } from './chat.js'
 import { Welcome } from './welcome.js'
@@ -93,6 +93,7 @@ function Main() {
   const { name, arg } = useRoute()
   const gate = (name === 'login' && !st.account) || (!st.session && PRIVATE.includes(name))
   const Page = PAGES[name] || Home
+  if (MAN) return html`<main class="shell">${gate ? html`<${Gate} key="gate" next=${name === 'login' ? arg || 'home' : null} />` : html`<${Page} key=${name + '/' + (arg || '')} id=${arg} />`}</main><${BaoDem} />`
   noelFx(festive() === 'noel')
   fx3d(getTheme() === '3d')
   const snowy = name === 'home' || (festive() === 'noel' && (name === 'catalog' || name === 'offers'))
@@ -143,4 +144,27 @@ addEventListener('scroll', () => {
   if (Math.abs(y - lastY) > 8) { r.classList.toggle('xuong', y > lastY && y > 120); lastY = y }
 }, { passive: true })
 
-render(html`<${App} />`, document.getElementById('app'))
+// Trang trong màn hình shop 3D: báo cho shop biết đang ở trang nào (shop đưa khách tới đúng góc) và số món trong giỏ, tin nhắn chưa đọc
+const baoShop = (d) => { try { parent.postMessage(d, location.origin) } catch { /* bỏ qua */ } }
+function BaoDem() {
+  const st = useStore(), gio = holdCount(), chat = st.chatUnread
+  useEffect(() => { baoShop({ t: 'dem', gio, chat }) }, [gio, chat])
+  return null
+}
+// Dạng cửa hàng 3D (shop bật trên web quản lý, hoặc khách tự bật; dùng với mọi giao diện màu): cả web là cửa hàng 3D,
+// mỗi trang hiện trên màn hình đặt trong shop (index.html?man=1). Tắt: web phẳng như thường.
+// ?2d / ?3d: ép giao diện phẳng / 3D để kiểm tra
+const QS = new URLSearchParams(location.search)
+const PHANG = QS.has('2d') || (!QS.has('3d') && !is3d())
+if (MAN) {
+  document.documentElement.classList.add('man')
+  const bao = () => baoShop({ t: 'doi', hash: location.hash || '#/home' })
+  addEventListener('hashchange', bao); bao()
+  render(html`<${App} />`, document.getElementById('app'))
+} else if (PHANG || !CSS.supports('transform-style', 'preserve-3d')) {
+  render(html`<${App} />`, document.getElementById('app'))
+} else {
+  document.querySelector('link[href="khach.css"]')?.remove()
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'shop3d.css'; document.head.appendChild(l)
+  import('./shop3d.js')
+}

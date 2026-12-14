@@ -8,7 +8,9 @@ self.addEventListener('fetch', (e) => { layFile(e) })
 const KHO = 'web-luu'
 const THU = self.location.hostname === 'localhost'      // đang sửa web trên máy tính: luôn lấy file mới
 const laTrang = (r) => r.mode === 'navigate'
-const khoa = (r) => (laTrang(r) ? new URL('./', self.registration.scope).href : r.url.split('#')[0])
+// trang chính (gốc, index.html) dùng chung một khoá; trang riêng (dao-shop.html) giữ đúng địa chỉ của nó
+const goc = (r) => { const u = new URL(r.url); return u.pathname === new URL(self.registration.scope).pathname || u.pathname.endsWith('/index.html') }
+const khoa = (r) => (laTrang(r) && goc(r) ? new URL('./', self.registration.scope).href : r.url.split('#')[0])
 const tinh = (url) => url.origin === self.location.origin && /(\/|\.(html|js|css|png|webp|svg|json|ico))$/.test(url.pathname) && !url.pathname.endsWith('/sw.js')
 
 function layFile(e) {

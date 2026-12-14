@@ -2,8 +2,7 @@
 import {
   html, useState, useEffect, useRef, useMemo, sb, q, rpc, S, useStore, go, back, useLoad, Loaded, toast, Icon, Header, HoldButton, ChatLink, Art, Price,
   DealBadge, TierChip, Tag, Loading, Empty, ErrorBox, vnd, num, fmtDate, mult, norm, title, niceName, onDeal, priceOf, percentOff, dealKindLabel,
-  accountPoints, accountName, addToHold, getTheme, refreshAccount, zaloUrl, telUrl, emit, GAME_URL, Qr, iconFor, Barcode
-} from './core.js'
+  accountPoints, accountName, addToHold, getTheme, refreshAccount, zaloUrl, telUrl, emit, GAME_URL, Qr, iconFor, Barcode, MAN } from './core.js'
 import { InstallCard } from './install.js'
 import { PushCard } from './push.js'
 import { HomeTour, HelpBtn } from './tour.js'
@@ -345,7 +344,7 @@ export function Home() {
     </div>
     <${InstallCard} />
     ${st.session && html`<${PushCard} compact />`}
-    <${HomeTour} auto />
+    <${HomeTour} auto=${!MAN} />
   </div>`
 }
 
@@ -365,8 +364,8 @@ export async function openGamePage() {
     let { data } = await sb.auth.getSession()
     let s = data?.session
     if (s && (s.expires_at || 0) * 1000 - Date.now() < 20 * 60000) { const r = await sb.auth.refreshSession(); s = r.data?.session || s }
-    location.href = GAME_URL + (s ? '#app_token=' + encodeURIComponent(s.access_token) : '')
-  } catch { location.href = GAME_URL }
+    top.location.href = GAME_URL + (s ? '#app_token=' + encodeURIComponent(s.access_token) : '')
+  } catch { top.location.href = GAME_URL }
 }
 
 // ===================== SẢN PHẨM =====================

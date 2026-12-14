@@ -28,28 +28,55 @@ const ALL_THEMES = [
 ]
 const read = (k) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k, v) => { try { localStorage.setItem(k, v) } catch { /* bỏ qua */ } }
-let shopTheme = (() => { try { return JSON.parse(read('lp-theme-shop') || 'null') } catch { return null } })()      // { theme, at }
+// Bản cũ có giao diện 'shop3d' (Cửa hàng 3D): nay là Hồng – kem + bật dạng cửa hàng 3D
+const chuan = (v) => v && v.theme === 'shop3d' ? { ...v, theme: 'rose', shop3d: true } : v
+const readShop = () => { try { return chuan(JSON.parse(read('lp-theme-shop') || 'null')) } catch { return null } }
+let shopTheme = readShop()      // { theme, at, music, shop3d }
+if (read('lp-theme') === 'shop3d') { write('lp-theme', 'rose'); write('lp-3d', '1'); write('lp-3d-at', read('lp-theme-at') || '0') }
 export const THEMES = []
+// Khách chọn được mọi giao diện quanh năm (kể cả Giáng sinh, Tết), trừ giao diện shop ẩn trên web quản lý.
+// Giao diện shop đang dùng (hoặc giao diện tự động theo dịp khi shop để "Tự động") thì luôn có.
+// Ngày lễ chỉ dùng để tự chọn giao diện khi shop để "Tự động".
+const macDinh = () => TET ? 'tet' : NOEL ? 'noel-sang' : 'rose'
 function listThemes() {
   THEMES.length = 0
-  ALL_THEMES.forEach((t) => { if (t[0] === shopTheme?.theme || ((!t[0].startsWith('noel') || NOEL) && (t[0] !== 'tet' || TET))) THEMES.push(t) })
+  const an = Array.isArray(shopTheme?.hidden) ? shopTheme.hidden : []
+  const cuaShop = ALL_THEMES.some((t) => t[0] === shopTheme?.theme) ? shopTheme.theme : macDinh()
+  ALL_THEMES.forEach((t) => { if (t[0] === cuaShop || !an.includes(t[0])) THEMES.push(t) })
 }
 listThemes()
+/** Trang đang chạy trong màn hình của shop 3D (index.html?man=1 nằm trong khung iframe): không có thanh dưới */
+export const MAN = new URLSearchParams(location.search).has('man')
+/** Giao diện màu (khách tự chọn mới hơn thì theo khách, không thì theo shop) */
 export function getTheme() {
   const mine = read('lp-theme'), at = Number(read('lp-theme-at')) || 0
   if (THEMES.some((x) => x[0] === mine) && !(shopTheme?.at > at)) return mine
   if (shopTheme && THEMES.some((x) => x[0] === shopTheme.theme)) return shopTheme.theme
-  return TET ? 'tet' : NOEL ? 'noel-sang' : 'rose'
+  return macDinh()
+}
+/** Dạng cửa hàng 3D (bật/tắt riêng, dùng được với mọi giao diện màu): khách tự bật/tắt mới hơn thì theo khách, không thì theo shop */
+export function is3d() {
+  const mine = read('lp-3d'), at = Number(read('lp-3d-at')) || 0
+  if (mine !== null && !(shopTheme?.at > at)) return mine === '1'
+  return !!shopTheme?.shop3d
+}
+/** Khung ngoài đang chạy dạng 3D lúc mở trang (đổi bật/tắt thì phải tải lại) */
+const LUC_MO_3D = MAN || is3d()
+const taiLaiNeuDoi3d = () => { if (!MAN && is3d() !== LUC_MO_3D) location.reload() }
+export function set3d(on) {
+  write('lp-3d', on ? '1' : '0'); write('lp-3d-at', String(Date.now()))
+  taiLaiNeuDoi3d()        // trang trong màn hình shop: khung ngoài nghe sự kiện 'storage' bên dưới rồi tự tải lại
 }
 /** Shop cho phát nhạc nền trên trang khách không (web quản lý > Cài đặt > Giao diện trang khách) */
 export const shopMusic = () => shopTheme?.music !== false
-/** Giao diện lễ đang dùng ('noel' | 'tet' | null): có hoa/tuyết rơi và nhạc */
-export const festive = () => { const t = getTheme(); return t === 'tet' ? t : t.startsWith('noel') ? 'noel' : null }
+/** Giao diện lễ đang dùng ('noel' | 'tet' | null): có hoa/tuyết rơi và nhạc. Trong màn hình shop 3D thì shop tự trang trí, trang không rơi tuyết/phát nhạc */
+export const festive = () => { if (MAN) return null; const t = getTheme(); return t === 'tet' ? t : t.startsWith('noel') ? 'noel' : null }
 export function applyTheme(t) {
   const th = ALL_THEMES.find((x) => x[0] === t) || ALL_THEMES[0]
   const root = document.documentElement
   if (th[0] === 'classic') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', th[0])
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', th[2]))
+  dispatchEvent(new CustomEvent('lp-theme', { detail: th[0] }))
 }
 export function setTheme(t) {
   write('lp-theme', t); write('lp-theme-at', String(Date.now()))
@@ -57,13 +84,22 @@ export function setTheme(t) {
 }
 /** Giao diện shop chọn (đọc từ máy chủ khi mở trang) */
 function setShopTheme(v) {
-  const next = v && v.theme ? { theme: String(v.theme), at: Number(v.at) || 0, music: v.music !== false } : null
+  v = chuan(v)
+  const next = v && v.theme ? { theme: String(v.theme), at: Number(v.at) || 0, music: v.music !== false, shop3d: !!v.shop3d, hidden: Array.isArray(v.hidden) ? v.hidden.map(String) : [] } : null
   if (JSON.stringify(next) === JSON.stringify(shopTheme)) return
   shopTheme = next
   write('lp-theme-shop', JSON.stringify(next))
   listThemes()
   applyTheme(getTheme())
+  taiLaiNeuDoi3d()
 }
+// Trang khác cùng máy (vd. trang trong màn hình shop 3D) đổi giao diện: đổi màu theo, đổi bật/tắt 3D thì tải lại
+addEventListener('storage', (e) => {
+  if (!/^lp-(theme|3d)/.test(e.key || '')) return
+  shopTheme = readShop(); listThemes()
+  applyTheme(getTheme())
+  taiLaiNeuDoi3d()
+})
 applyTheme(getTheme())
 
 // Phiên đăng nhập của khách lưu riêng (không lẫn với tài khoản nhân viên trên trang quản lý cùng tên miền)
@@ -185,6 +221,12 @@ export function useStore() {
   useEffect(() => { const f = () => set((x) => x + 1); subs.add(f); return () => subs.delete(f) }, [])
   return S
 }
+// Giỏ đổi ở nơi khác (shop 3D bỏ món vào giỏ, hoặc thẻ trình duyệt khác): đọc lại để không ghi đè mất món
+addEventListener('storage', (e) => {
+  if (e.key !== HOLD_KEY) return
+  try { S.hold = JSON.parse(e.newValue || '[]') } catch { S.hold = [] }
+  subs.forEach((f) => f())
+})
 export const holdCount = () => S.hold.reduce((s, x) => s + x.quantity, 0)
 /** Thêm vào giỏ giữ hàng (cùng sản phẩm + cùng ưu đãi thì cộng dồn, không vượt max) */
 export function addToHold(item) {
@@ -306,7 +348,7 @@ function chieuChuyen(from, to) {
   if (i >= 0 && k >= 0) return k > i ? 'phai' : 'trai'
   return k < 0 ? 'vao' : 'ra'
 }
-const coChuyen = () => document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && document.visibilityState === 'visible'
+const coChuyen = () => !MAN && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && document.visibilityState === 'visible'
 export function useRoute() {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
