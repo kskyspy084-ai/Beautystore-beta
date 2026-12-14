@@ -1246,3 +1246,40 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
 @keyframes lat3d { from { transform: rotateY(-70deg) scale(.85); opacity: 0 } }
 :root[data-theme="3d"] .pd .art.hero:not(:has(img)) { background: radial-gradient(120% 90% at 30% 20%, #4a1846 0%, #2c1029 70%); }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="3d"] .pd .art.hero { animation: none; } }
+
+/* ======================================================================
+   CHUYỂN TRANG — View Transitions: chỉ trượt 2 ảnh chụp (root), thanh dưới đứng yên (tên riêng)
+   data-chuyen: phai / trai (giữa các mục thanh dưới) · vao (mở trang con) · ra (về mục chính)
+   ====================================================================== */
+.tabbar { view-transition-name: thanh-duoi; }
+.pd-bar { view-transition-name: thanh-sp; }
+::view-transition-group(thanh-duoi), ::view-transition-group(thanh-sp) { animation-duration: .01s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .38s; animation-timing-function: cubic-bezier(.22,.8,.24,1); }
+:root[data-chuyen="phai"]::view-transition-old(root) { animation-name: vt-ra-trai; }
+:root[data-chuyen="phai"]::view-transition-new(root) { animation-name: vt-vao-phai; }
+:root[data-chuyen="trai"]::view-transition-old(root) { animation-name: vt-ra-phai; }
+:root[data-chuyen="trai"]::view-transition-new(root) { animation-name: vt-vao-trai; }
+:root[data-chuyen="vao"]::view-transition-old(root) { animation-name: vt-lui; }
+:root[data-chuyen="vao"]::view-transition-new(root) { animation-name: vt-noi; }
+:root[data-chuyen="ra"]::view-transition-old(root) { animation-name: vt-chim; z-index: 2; }
+:root[data-chuyen="ra"]::view-transition-new(root) { animation-name: vt-hien; }
+@keyframes vt-vao-phai { from { transform: translateX(32%); opacity: 0; } }
+@keyframes vt-vao-trai { from { transform: translateX(-32%); opacity: 0; } }
+@keyframes vt-ra-trai { to { transform: translateX(-18%); opacity: 0; } }
+@keyframes vt-ra-phai { to { transform: translateX(18%); opacity: 0; } }
+@keyframes vt-lui { to { transform: scale(.94); opacity: 0; } }
+@keyframes vt-noi { from { transform: translateY(8%) scale(1.02); opacity: 0; } }
+@keyframes vt-chim { to { transform: translateY(8%); opacity: 0; } }
+@keyframes vt-hien { from { transform: scale(.96); opacity: .3; } }
+/* giao diện 3D: hai trang là hai mặt khối lập phương xoay quanh trục đứng */
+:root[data-theme="3d"]::view-transition-old(root), :root[data-theme="3d"]::view-transition-new(root) { animation-duration: .5s; backface-visibility: hidden; }
+:root[data-theme="3d"][data-chuyen="phai"]::view-transition-old(root) { animation-name: lp-ra-trai; transform-origin: 100% 50%; }
+:root[data-theme="3d"][data-chuyen="phai"]::view-transition-new(root) { animation-name: lp-vao-phai; transform-origin: 0 50%; }
+:root[data-theme="3d"][data-chuyen="trai"]::view-transition-old(root) { animation-name: lp-ra-phai; transform-origin: 0 50%; }
+:root[data-theme="3d"][data-chuyen="trai"]::view-transition-new(root) { animation-name: lp-vao-trai; transform-origin: 100% 50%; }
+:root[data-theme="3d"][data-chuyen="vao"]::view-transition-new(root) { animation-name: lp-bay-len; }
+@keyframes lp-vao-phai { from { transform: perspective(1200px) translateX(100%) rotateY(70deg); } }
+@keyframes lp-ra-trai { to { transform: perspective(1200px) translateX(-100%) rotateY(-70deg); } }
+@keyframes lp-vao-trai { from { transform: perspective(1200px) translateX(-100%) rotateY(-70deg); } }
+@keyframes lp-ra-phai { to { transform: perspective(1200px) translateX(100%) rotateY(70deg); } }
+@keyframes lp-bay-len { from { transform: perspective(900px) translateZ(-260px) translateY(10%); opacity: 0; } }

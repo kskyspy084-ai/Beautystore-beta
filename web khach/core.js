@@ -294,9 +294,35 @@ export const accountPoints = (a) => a?.customer?.points || 0
 export const accountName = (a) => a?.customer?.name || a?.full_name || ''
 
 // ---------- Điều hướng (#/trang/tham-số) ----------
+// Chuyển trang mượt: trình duyệt chụp ảnh trang cũ và trang mới rồi trượt hai ảnh bằng card đồ họa
+// (không đụng vào trang thật nên không giật dù trang mới còn đang tải). Máy không hỗ trợ thì đổi trang ngay.
+const TAB_ORDER = ['home', 'catalog', 'offers', 'hold', 'member']
+const routeName = (h) => h.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean)
+function chieuChuyen(from, to) {
+  const [a = 'home', x] = routeName(from), [b = 'home', y] = routeName(to)
+  if (a === b && x === y) return ''
+  if (a === 'chat' || b === 'chat' || a === 'login' || b === 'login') return ''
+  const i = TAB_ORDER.indexOf(a), k = TAB_ORDER.indexOf(b)
+  if (i >= 0 && k >= 0) return k > i ? 'phai' : 'trai'
+  return k < 0 ? 'vao' : 'ra'
+}
+const coChuyen = () => document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && document.visibilityState === 'visible'
 export function useRoute() {
   const [hash, setHash] = useState(location.hash)
-  useEffect(() => { const f = () => setHash(location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
+  useEffect(() => {
+    let cur = location.hash
+    const f = () => {
+      const next = location.hash, dir = chieuChuyen(cur, next); cur = next
+      if (!dir || !coChuyen()) return setHash(next)
+      const root = document.documentElement
+      root.dataset.chuyen = dir
+      // Preact vẽ lại ở microtask; chờ 1 nhịp để ảnh "trang mới" là trang đã vẽ xong
+      const t = document.startViewTransition(() => { setHash(next); return new Promise((r) => setTimeout(r, 0)) })
+      t.ready.catch(() => {})   // trình duyệt hủy hiệu ứng (vd thanh địa chỉ co giãn): trang vẫn đổi, chỉ không có hiệu ứng
+      t.finished.catch(() => {}).finally(() => { if (root.dataset.chuyen === dir) delete root.dataset.chuyen })
+    }
+    window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f)
+  }, [])
   const parts = hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean)
   return { name: parts[0] || 'home', arg: parts[1] }
 }
