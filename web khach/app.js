@@ -8,6 +8,7 @@ import { syncPush } from './push.js'
 import { Login, Member, Verify, Gifts, VoucherShop, Vouchers, Voucher, Orders, Hold, Reservations, Reservation } from './member.js'
 import { Favorites, ReviewTodo } from './engage.js'
 import { noelFx } from './noel.js'
+import { fx3d } from './ba-chieu.js'
 
 const TABS = [
   ['home', 'Trang chủ', 'home'],
@@ -93,6 +94,7 @@ function Main() {
   const gate = (name === 'login' && !st.account) || (!st.session && PRIVATE.includes(name))
   const Page = PAGES[name] || Home
   noelFx(festive() === 'noel')
+  fx3d(getTheme() === '3d')
   const snowy = name === 'home' || (festive() === 'noel' && (name === 'catalog' || name === 'offers'))
   useEffect(() => { document.title = (TITLES[name] || 'Trang chủ') + ' – ' + (S.store.name || 'Mỹ Phẩm Loan Phương'); if (name !== 'product') window.scrollTo(0, 0) }, [name, arg])
   return html`<div>

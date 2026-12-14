@@ -9,6 +9,7 @@ import { PushCard } from './push.js'
 import { HomeTour, HelpBtn } from './tour.js'
 import { buildIndex, search } from './search.js'
 import { NoelCard } from './noel.js'
+import { Ring3D } from './ba-chieu.js'
 import { RatingLine, Countdown, VoucherShelf, CheckinCard, useProductState, FavButton, NotifyButton, Reviews } from './engage.js'
 
 // ---------- Dữ liệu ----------
@@ -304,6 +305,8 @@ export function Home() {
   const Sect = ({ t, href }) => html`<div class="sect"><h2>${t}</h2>${href && html`<a href=${href}>Xem tất cả<${Icon} n="chev" size="16px" /></a>`}</div>`
 
   const noel = getTheme().startsWith('noel'), tet = getTheme() === 'tet'
+  // Giao diện 3D: hàng bán chạy (có ảnh) đứng thành vòng xoay trưng bày
+  const ring = getTheme() === '3d' ? (best.data || []).filter((p) => p.image_url).slice(0, 10).map((p) => ({ id: p.id, name: title(p), url: p.image_url, price: priceOf(p) })) : []
   return html`<div class="page home">
     <div class="home-top">
       <div class="row">
@@ -324,7 +327,8 @@ export function Home() {
     <${FlashSale} deals=${deals.data} />
     ${(best.data || []).length > 0 && html`<div class="col" style="gap:10px">
       <${Sect} t="Bán chạy" href="#/catalog" />
-      <div class="hscroll">${best.data.map((p) => html`<${Tile} key=${'b' + p.id} p=${p} rank=${p.sales_rank <= 10 ? p.sales_rank : null} />`)}</div>
+      ${ring.length >= 5 ? html`<${Ring3D} items=${ring} />`
+        : html`<div class="hscroll">${best.data.map((p) => html`<${Tile} key=${'b' + p.id} p=${p} rank=${p.sales_rank <= 10 ? p.sales_rank : null} />`)}</div>`}
     </div>`}
     ${(brands.data || []).length > 0 && html`<div class="col" style="gap:10px">
       <${Sect} t="Thương hiệu nổi bật" />
