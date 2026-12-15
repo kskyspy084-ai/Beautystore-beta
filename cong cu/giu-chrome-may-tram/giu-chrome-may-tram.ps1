@@ -6,6 +6,9 @@
 #     vẫn treo thêm 3 phút -> tắt hẳn Chrome rồi mở lại.
 # Chạy:  powershell -ExecutionPolicy Bypass -File giu-chrome-may-tram.ps1            (cài tự chạy cùng Windows bằng cai-dat.cmd)
 #        powershell -ExecutionPolicy Bypass -File giu-chrome-may-tram.ps1 -KiemTra   (chỉ xem tình trạng, không mở / đóng gì)
+# Chế độ ẨN HẲN (cài bằng cai-dat-an-han.cmd, hoặc tham số -AnHan): Chrome máy trạm chạy bằng thư mục dữ liệu RIÊNG
+#   %LOCALAPPDATA%\BeautyStore\ChromeMayTram, mọi cửa sổ của nó bị giấu (không hiện trên màn hình, không có trên thanh tác vụ).
+#   Chrome thường của nhân viên không bị đụng tới. Cần cài tiện ích + đăng nhập 1 lần: khay "HĐ" › "Hiện Chrome máy trạm".
 param(
   [switch]$KiemTra,
   [string]$UserDataDir = '',     # bỏ trống = thư mục Chrome mặc định. Chỉ dùng khi thử nghiệm.
@@ -13,7 +16,8 @@ param(
   [string]$ThamSoThem = '',      # tham số Chrome thêm (thử nghiệm)
   [int]$ChuKy = 20,              # giây giữa 2 lần kiểm tra
   [int]$NhipTimToiDa = 300,      # nhịp tim đứng quá số giây này -> đóng cửa sổ máy trạm để mở lại
-  [int]$ChoTienIch = 120         # cửa sổ máy trạm mất: chờ tiện ích tự mở lại trong bấy nhiêu giây
+  [int]$ChoTienIch = 120,        # cửa sổ máy trạm mất: chờ tiện ích tự mở lại trong bấy nhiêu giây
+  [switch]$AnHan                 # Chrome máy trạm riêng, giấu mọi cửa sổ (có file che-do-an.txt cạnh công cụ cũng bật chế độ này)
 )
 
 $TIEN_TO = 'BeautyStore máy trạm'
@@ -32,6 +36,7 @@ public static class BsWin {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   public class W { public IntPtr Handle; public string Title; public uint Pid; }
   public static List<W> ChromeWindows() {
@@ -52,6 +57,9 @@ public static class BsWin {
 $dir = Join-Path $env:LOCALAPPDATA 'BeautyStore'
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 $log = Join-Path $dir 'giu-chrome-may-tram.log'
+$ThuNghiem = [bool]$UserDataDir          # -UserDataDir chỉ dùng khi thử nghiệm
+if (Test-Path (Join-Path $dir 'che-do-an.txt')) { $AnHan = $true }
+if ($AnHan -and -not $UserDataDir) { $UserDataDir = Join-Path $dir 'ChromeMayTram' }
 function Ghi($s) {
   $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $s
   if ($KiemTra) { Write-Output $line; return }
@@ -127,6 +135,8 @@ function MoCuaSoMayTram($ti, $ly) {
   if ($UserDataDir) { $ts += "--user-data-dir=`"$UserDataDir`"" }
   $ts += "--profile-directory=`"$($ti.Profile)`""
   if ($ThamSoThem) { $ts += $ThamSoThem }
+  # Chrome riêng chạy ẩn: không hỏi lần đầu, không để Chrome làm chậm trang vì cửa sổ đang bị giấu
+  if ($AnHan) { $ts += @('--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows') }
   $ts += '--new-window'
   $ts += "chrome-extension://$($ti.Id)/popup.html#tram"
   Ghi "Mo cua so may tram ($ly)"
@@ -146,12 +156,36 @@ $script:lanMo = [datetime]::MinValue; $script:lanTat = [datetime]::MinValue
 $script:matTu = $null; $script:treoTu = $null; $script:dongLuc = $null; $script:khongGio = $null
 $script:lanKiem = $null; $script:trangThai = 'Đang chờ kiểm tra lần đầu'
 $script:pauseUntil = [datetime]::MinValue; $script:moHut = 0
+$script:pidAn = @(); $script:hienDen = [datetime]::MinValue; $script:daMoCaiDat = $false
+
+# Chế độ ẩn: giấu mọi cửa sổ có tiêu đề của Chrome máy trạm (trừ lúc đang "Hiện Chrome máy trạm" để cài / đăng nhập)
+function DangHien { return (Get-Date) -lt $script:hienDen }
+function AnCuaSo {
+  if (-not $AnHan -or -not $script:pidAn.Count -or (DangHien)) { return }
+  foreach ($w in [BsWin]::ChromeWindows()) {
+    if ($script:pidAn -contains $w.Pid -and [BsWin]::IsWindowVisible($w.Handle)) { [void][BsWin]::ShowWindow($w.Handle, 0) }   # SW_HIDE
+  }
+}
+function HienCuaSo {
+  foreach ($w in [BsWin]::ChromeWindows()) {
+    if ($script:pidAn -contains $w.Pid -and -not [BsWin]::IsWindowVisible($w.Handle)) { [void][BsWin]::ShowWindow($w.Handle, 9); [void][BsWin]::SetForegroundWindow($w.Handle) }   # SW_RESTORE
+  }
+}
+# Mở Chrome máy trạm cho người dùng thấy (cài tiện ích / đăng nhập). Chưa có tiện ích thì mở trang chrome://extensions
+function MoCaiDat($url) {
+  $chrome = TimChrome
+  if (-not $chrome) { return }
+  $script:hienDen = (Get-Date).AddMinutes(30)
+  Ghi 'Hien Chrome may tram de cai dat / dang nhap (30 phut)'
+  Start-Process $chrome -ArgumentList @("--user-data-dir=`"$UserDataDir`"", '--no-first-run', '--no-default-browser-check', '--new-window', $url)
+  $script:lanMo = Get-Date
+}
 
 # Chương trình nhận lệnh tắt máy từ xa (web quản lý › Cài đặt › Tắt máy quầy từ xa) đã cài trên máy mà bị tắt -> chạy lại
 $TAT_MAY = Join-Path $dir 'tat-may-tu-xa.ps1'
 $script:lanXemTatMay = [datetime]::MinValue
 function GiuTatMayTuXa {
-  if ($UserDataDir -or -not (Test-Path $TAT_MAY) -or ((Get-Date) - $script:lanXemTatMay).TotalSeconds -lt 60) { return }
+  if ($ThuNghiem -or -not (Test-Path $TAT_MAY) -or ((Get-Date) - $script:lanXemTatMay).TotalSeconds -lt 60) { return }
   $script:lanXemTatMay = Get-Date
   $dang = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*tat-may-tu-xa.ps1*' })
   if ($dang.Count) { return }
@@ -167,11 +201,21 @@ function KiemTra {
   if ($script:lanKiem -and ($now - $script:lanKiem).TotalSeconds -gt 3 * $ChuKy + 30) { $script:matTu = $null; $script:treoTu = $null; $script:dongLuc = $null; $script:khongGio = $null; $script:thucDay = $now; Ghi 'May vua thuc day' }
   $script:lanKiem = $now
 
+  # Chưa có tiện ích: hỏi lại mỗi lần (vừa cài xong là nhận ra ngay); có rồi thì 10 phút xem lại 1 lần
   if (-not $script:ti -or ($now - $script:tiLuc).TotalMinutes -gt 10) { $script:ti = TimTienIch; $script:tiLuc = $now }
   $ti = $script:ti
-  if (-not $ti) { $script:trangThai = 'Chưa thấy tiện ích BeautyStore trong Chrome'; return }
-
   $tt = TienTrinhChrome
+  $script:pidAn = $tt.Main
+  if (-not $ti) {
+    if ($AnHan) {
+      $script:trangThai = 'Chrome máy trạm chưa cài tiện ích — bấm "Hiện Chrome máy trạm" để cài'
+      if (-not $script:daMoCaiDat -and -not $tt.Main.Count) {     # lần đầu: tự mở trang cài tiện ích, 1 lần mỗi lần chạy công cụ
+        $script:daMoCaiDat = $true; MoCaiDat 'chrome://extensions'
+        $tray.ShowBalloonTip(15000, 'Giữ Chrome máy trạm', 'Chrome máy trạm (chạy ẩn) cần cài tiện ích BeautyStore và đăng nhập 1 lần. Xem HUONG_DAN.md.', 'Info')
+      }
+    } else { $script:trangThai = 'Chưa thấy tiện ích BeautyStore trong Chrome' }
+    return
+  }
   if (-not $tt.Main.Count) {
     $script:matTu = $null; $script:treoTu = $null; $script:dongLuc = $null; $script:khongGio = $null
     if (($now - $script:lanMo).TotalSeconds -lt 60) { $script:trangThai = 'Đang mở Chrome...'; return }
@@ -198,7 +242,7 @@ function KiemTra {
   }
   $script:matTu = $null; $script:moHut = 0
   # Cửa sổ do công cụ vừa mở (dưới 90 giây) mà chưa thu nhỏ: thu nhỏ hộ (trang tự thu nhỏ đôi khi bị Chrome bỏ qua lúc cửa sổ đang hiện)
-  if ($script:canThuNho -and ($now - $script:lanMo).TotalSeconds -lt 90 -and -not [BsWin]::IsIconic($w.Handle)) {
+  if (-not $AnHan -and $script:canThuNho -and ($now - $script:lanMo).TotalSeconds -lt 90 -and -not [BsWin]::IsIconic($w.Handle)) {
     [void][BsWin]::ShowWindow($w.Handle, 7)   # SW_SHOWMINNOACTIVE
     $script:canThuNho = $false
     Ghi 'Thu nho cua so may tram vua mo'
@@ -213,7 +257,7 @@ function KiemTra {
   if (-not $hong) {
     if ($script:treoTu) { Ghi 'Cua so may tram chay lai binh thuong' }
     $script:treoTu = $null; $script:dongLuc = $null
-    $script:trangThai = 'Đang chạy: ' + ($w.Title -replace ' - Google Chrome$', '' -replace "^$TIEN_TO • ", '')
+    $script:trangThai = $(if ($AnHan) { $(if (DangHien) { 'Đang HIỆN (cài đặt) — ' } else { 'Ẩn — ' }) } else { 'Đang chạy: ' }) + ($w.Title -replace ' - Google Chrome$', '' -replace "^$TIEN_TO • ", '')
     return
   }
   if (-not $script:treoTu) { $script:treoTu = $now; Ghi ("Cua so may tram " + $(if ($treo) { 'khong phan hoi' } else { "dung nhip tim $tuoi giay" })) }
@@ -233,6 +277,7 @@ function KiemTra {
 if ($KiemTra) {
   $ti = TimTienIch
   Write-Output ('Chrome: ' + (TimChrome))
+  Write-Output ('Che do: ' + $(if ($AnHan) { 'AN HAN (Chrome may tram rieng, giau cua so)' } else { 'thuong (Chrome cua nhan vien, cua so thu nho)' }))
   Write-Output ('Thu muc du lieu: ' + $UD)
   if ($ti) { Write-Output "Tien ich: ho so '$($ti.Profile)', ma $($ti.Id), thu muc $($ti.Path)" } else { Write-Output 'Tien ich: CHUA THAY (chua cai trong Chrome?)' }
   $tt = TienTrinhChrome
@@ -249,7 +294,7 @@ if ($KiemTra) {
 
 # Chỉ chạy 1 bản: lịch Windows 5 phút/lần chạy lại công cụ, bản mới thấy đã có bản đang chạy thì thoát
 $tenKhoa = 'Local\BeautyStoreGiuChromeMayTram'
-if ($UserDataDir) { $tenKhoa += '-' + (MaTuDuongDan $UserDataDir) }
+if ($ThuNghiem) { $tenKhoa += '-' + (MaTuDuongDan $UserDataDir) }
 $mutex = [System.Threading.Mutex]::new($false, $tenKhoa)
 $coKhoa = $false
 try { $coKhoa = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $coKhoa = $true }   # bản trước bị tắt ngang
@@ -276,7 +321,8 @@ $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $mTrangThai = $menu.Items.Add('Đang chờ kiểm tra lần đầu'); $mTrangThai.Enabled = $false
 [void]$menu.Items.Add('-')
-$mXem = $menu.Items.Add('Xem cửa sổ máy trạm')
+$mXem = $menu.Items.Add($(if ($AnHan) { 'Hiện Chrome máy trạm (30 phút, để cài / đăng nhập)' } else { 'Xem cửa sổ máy trạm' }))
+$mAn = $menu.Items.Add('Ẩn Chrome máy trạm ngay'); $mAn.Visible = [bool]$AnHan
 $mNgay = $menu.Items.Add('Kiểm tra ngay')
 $mDung = $menu.Items.Add('Tạm dừng 30 phút')
 $mNhatKy = $menu.Items.Add('Xem nhật ký')
@@ -288,6 +334,7 @@ function CapNhatChu {
   try {
     $paused = (Get-Date) -lt $script:pauseUntil
     $s = if ($paused) { 'Tạm dừng đến ' + $script:pauseUntil.ToString('HH:mm') } else { $script:trangThai }
+    if ($AnHan -and (DangHien)) { $mAn.Text = 'Ẩn Chrome máy trạm ngay (đang hiện đến ' + $script:hienDen.ToString('HH:mm') + ')' } else { $mAn.Text = 'Ẩn Chrome máy trạm ngay' }
     $tip = 'Giữ Chrome máy trạm: ' + $s
     $tray.Text = $tip.Substring(0, [Math]::Min(63, $tip.Length))
     $mTrangThai.Text = $s + $(if ($script:lanKiem -and -not $paused) { ' (' + $script:lanKiem.ToString('HH:mm:ss') + ')' } else { '' })
@@ -297,9 +344,16 @@ function CapNhatChu {
 function ChayKiemTra { try { KiemTra } catch { Ghi ('Loi: ' + $_.Exception.Message) }; CapNhatChu }
 $mXem.add_Click({
   $tt = TienTrinhChrome; $w = CuaSoMayTram $tt.All
+  if ($AnHan) {
+    $script:pidAn = $tt.Main
+    if (-not $tt.Main.Count) { MoCaiDat $(if ($script:ti) { "chrome-extension://$($script:ti.Id)/popup.html#tram" } else { 'chrome://extensions' }) }
+    else { $script:hienDen = (Get-Date).AddMinutes(30); Ghi 'Hien Chrome may tram (30 phut)'; HienCuaSo }
+    CapNhatChu; return
+  }
   if ($w) { [void][BsWin]::ShowWindow($w.Handle, 9); [void][BsWin]::SetForegroundWindow($w.Handle) }   # SW_RESTORE
   else { [Windows.Forms.MessageBox]::Show('Chưa thấy cửa sổ máy trạm. ' + $script:trangThai, 'Giữ Chrome máy trạm') | Out-Null }
 })
+$mAn.add_Click({ $script:hienDen = [datetime]::MinValue; Ghi 'An Chrome may tram'; AnCuaSo; ChayKiemTra })
 $mNgay.add_Click({ $script:pauseUntil = [datetime]::MinValue; $script:lanMo = [datetime]::MinValue; ChayKiemTra })
 $mDung.add_Click({
   if ((Get-Date) -lt $script:pauseUntil) { $script:pauseUntil = [datetime]::MinValue; Ghi 'Tiep tuc'; ChayKiemTra }
@@ -315,7 +369,12 @@ $timer.add_Tick({ $timer.Interval = $ChuKy * 1000; ChayKiemTra })
 $uptime = (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 $timer.Interval = if ($uptime.TotalSeconds -lt 180) { $CHO_KHOI_DONG * 1000 } else { 2000 }
 $timer.Start()
-Ghi ('Bat dau giu Chrome may tram' + $(if ($UserDataDir) { " (thu nghiem: $UserDataDir)" } else { '' }))
+# Giấu cửa sổ nhanh (nửa giây/lần): cửa sổ KiotViet tiện ích vừa mở không kịp hiện lên thanh tác vụ
+$timerAn = New-Object Windows.Forms.Timer
+$timerAn.Interval = 500
+$timerAn.add_Tick({ try { AnCuaSo } catch { } })
+if ($AnHan) { $timerAn.Start() }
+Ghi ('Bat dau giu Chrome may tram' + $(if ($AnHan) { " (an han: $UserDataDir)" } elseif ($ThuNghiem) { " (thu nghiem: $UserDataDir)" } else { '' }))
 CapNhatChu
 try { [Windows.Forms.Application]::Run() } catch { Ghi ('Dung vi loi: ' + $_.Exception.Message) }
 Ghi 'Ket thuc'

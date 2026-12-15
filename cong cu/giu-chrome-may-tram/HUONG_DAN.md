@@ -28,6 +28,24 @@ Cài xong:
 - Windows sẽ tự chạy công cụ mỗi khi đăng nhập. Có thêm một lịch Windows chạy 5 phút/lần, để công cụ bị tắt vì lý do gì thì cũng tự bật lại.
 - Bộ cài tự gỡ công cụ cũ "Giữ trang mở" nếu máy có cài. Công cụ cũ mở tab web quản lý / KiotViet ngay trên cửa sổ đang dùng.
 
+## Chế độ ẩn hẳn (không thấy Chrome trên màn hình)
+
+Cài bằng **`cai-dat-an-han.cmd`** thay cho `cai-dat.cmd`.
+- Chrome máy trạm là một Chrome **riêng**: thư mục dữ liệu riêng `%LOCALAPPDATA%\BeautyStore\ChromeMayTram`, tách khỏi Chrome của nhân viên.
+- Mọi cửa sổ của Chrome này đều bị giấu: không hiện trên màn hình, không có trên thanh tác vụ, nhân viên không lỡ đóng được. Cửa sổ KiotViet mà tiện ích mở ra để xuất hóa đơn cũng bị giấu ngay.
+- Chrome thường của nhân viên không bị đụng tới: vẫn mở, đóng, dùng bình thường.
+- Các việc tự mở lại khi tắt, treo, sau khi bật máy vẫn như chế độ thường.
+
+**Làm 1 lần sau khi cài** (Chrome riêng chưa có gì):
+1. Cài xong, Chrome máy trạm tự hiện ra ở trang `chrome://extensions` trong 30 phút. Nếu không thấy: bấm chuột phải biểu tượng **"HĐ"** › **Hiện Chrome máy trạm**.
+2. Trong Chrome đó: bật **Chế độ dành cho nhà phát triển** › **Tải tiện ích đã giải nén** › chọn thư mục `chrome-extension/kiotviet-transfer`.
+3. Vẫn trong Chrome đó: mở KiotViet và **đăng nhập KiotViet**. Bấm biểu tượng tiện ích › **đăng nhập máy trạm** › bật **Máy này tự xuất HĐ**.
+4. Bấm chuột phải "HĐ" › **Ẩn Chrome máy trạm ngay**. Nếu không bấm, 30 phút sau Chrome tự ẩn.
+5. **Quan trọng:** trong Chrome **thường** của nhân viên (nếu trước đây đã cài tiện ích ở đó), mở tiện ích và **tắt "Máy này tự xuất HĐ"**. Mở cửa sổ "BeautyStore máy trạm" ở đó và bấm **Thôi giữ cửa sổ này**. Nếu không, sẽ có 2 máy trạm cùng nhận hóa đơn và có thể xuất trùng.
+
+Cần xem cửa sổ KiotViet hoặc đăng nhập lại: "HĐ" › **Hiện Chrome máy trạm** (hiện 30 phút rồi tự ẩn lại).
+Quay về chế độ thường: chạy lại `cai-dat.cmd`.
+
 ## Tắt máy từ xa
 
 Đã có sẵn trong **web quản lý › Cài đặt › Tắt máy quầy từ xa**. Cần tài khoản quản trị.

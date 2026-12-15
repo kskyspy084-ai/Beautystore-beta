@@ -8,6 +8,8 @@ powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='po
 copy /y "%~dp0giu-chrome-may-tram.ps1" "%BS%\giu-chrome-may-tram.ps1" >nul
 if errorlevel 1 (echo Khong chep duoc file giu-chrome-may-tram.ps1 & pause & exit /b 1)
 copy /y "%~dp0giu-chrome-may-tram.vbs" "%BS%\giu-chrome-may-tram.vbs" >nul
+rem Che do: "cai-dat.cmd an" (= cai-dat-an-han.cmd) -> Chrome may tram rieng, chay an hoan toan; khong co "an" -> che do thuong
+if /i "%~1"=="an" (echo an> "%BS%\che-do-an.txt") else (del /q "%BS%\che-do-an.txt" >nul 2>&1)
 rem Tu chay khi dang nhap Windows
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v BeautyStoreGiuChromeMayTram /d "wscript.exe \"%BS%\giu-chrome-may-tram.vbs\"" /f >nul
 rem Lich 5 phut/lan: cong cu bi tat vi ly do gi thi tu bat lai (dang chay roi thi ban moi tu thoat)
@@ -28,7 +30,13 @@ echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%BS%\giu-chrome-may-tram.ps1" -KiemTra
 echo.
 echo - Bieu tuong "HD" mau xanh o khay he thong (goc phai thanh tac vu): bam chuot phai de xem tinh trang.
-echo - Neu dong tren bao "Tien ich: CHUA THAY": cai tien ich vao Chrome truoc (xem HUONG_DAN.md) roi chay lai file nay.
+if /i "%~1"=="an" (
+  echo - CHE DO AN HAN: Chrome may tram la Chrome RIENG, chay an. Lan dau phai cai tien ich + dang nhap 1 lan:
+  echo   bam chuot phai bieu tuong "HD" ^> "Hien Chrome may tram", lam theo HUONG_DAN.md muc "Che do an han".
+  echo - Nho TAT "May nay tu xuat HD" trong Chrome thuong cua nhan vien, de khong co 2 may tram cung chuyen.
+) else (
+  echo - Neu dong tren bao "Tien ich: CHUA THAY": cai tien ich vao Chrome truoc ^(xem HUONG_DAN.md^) roi chay lai file nay.
+)
 echo - Nhat ky: %BS%\giu-chrome-may-tram.log
 echo.
 pause
