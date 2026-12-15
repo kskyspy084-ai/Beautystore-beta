@@ -4838,7 +4838,8 @@ notify pgrst, 'reload schema';
 -- =====================================================================
 -- HÓA ĐƠN ĐIỆN TỬ (HĐĐT) — xuất thẳng từ BeautyStore, không qua KiotViet / Chrome
 -- - Bảng einvoices: mỗi đơn hàng 1 hóa đơn điện tử (đơn bị hủy hóa đơn thì xuất được lại).
--- - Việc xuất do Edge Function "einvoice-issue" làm (supabase/functions/einvoice-issue/index.ts).
+-- - CHẾ ĐỘ THỬ: cơ sở dữ liệu tự xuất ngay (số giả), KHÔNG cần Edge Function.
+-- - Viettel (sau này): Edge Function "einvoice-issue" xuất (supabase/functions/einvoice-issue/index.ts).
 --   Nhà cung cấp chọn ở web quản lý › Hóa đơn điện tử › Cài đặt:
 --     'thu'     = CHẾ ĐỘ THỬ: tạo số hóa đơn giả (THU…), KHÔNG gửi lên cơ quan thuế. Dùng để chạy thử quy trình.
 --     'viettel' = Viettel S-Invoice (sẽ bổ sung API sau; tài khoản API để trong Supabase › Edge Functions › Secrets).
@@ -4934,6 +4935,30 @@ begin
 end $$;
 revoke all on function public.einvoice_enqueue(bigint, text) from public, anon, authenticated;
 
+-- CHẾ ĐỘ THỬ: xuất ngay các hóa đơn thử đang chờ (số giả THU…, không gửi đi đâu). Trả số hóa đơn đã xuất.
+create or replace function public.einvoice_issue_thu() returns integer
+language plpgsql security definer set search_path = public as $$
+declare v_count integer;
+begin
+  update public.einvoices set status = 'ISSUED', invoice_no = 'THU' || lpad(id::text, 7, '0'),
+      lookup_code = upper(substr(md5(random()::text || id::text), 1, 10)), issued_at = public.now_ms(), error = '',
+      template_code = coalesce(nullif(template_code, ''), 'THỬ'), series = coalesce(nullif(series, ''), 'THỬ'), attempts = attempts + 1,
+      log = log || jsonb_build_array(jsonb_build_object('at', public.now_ms(), 'result', 'ISSUED', 'invoice_no', 'THU' || lpad(id::text, 7, '0'), 'provider', 'thu'))
+    where provider = 'thu' and status = 'PENDING';
+  get diagnostics v_count = row_count;
+  return v_count;
+end $$;
+revoke all on function public.einvoice_issue_thu() from public, anon, authenticated;
+
+-- Có hóa đơn chờ: hóa đơn thử xuất ngay; hóa đơn Viettel giao cho Edge Function
+create or replace function public.einvoice_process() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.einvoice_issue_thu();
+  if exists (select 1 from public.einvoices where status = 'PENDING' and provider <> 'thu') then perform public.einvoice_kick(); end if;
+end $$;
+revoke all on function public.einvoice_process() from public, anon, authenticated;
+
 -- Web: chọn đơn rồi bấm "Xuất HĐĐT" (đơn chưa có) hoặc "Thử lại" (hóa đơn lỗi)
 create or replace function public.request_einvoices(p_order_ids bigint[]) returns integer
 language plpgsql security definer set search_path = public as $$
@@ -4950,7 +4975,7 @@ begin
     v_id := public.einvoice_enqueue(v_oid, v_by);
     if v_id is not null then v_count := v_count + 1; end if;
   end loop;
-  if v_count > 0 then perform public.einvoice_kick(); end if;
+  if v_count > 0 then perform public.einvoice_process(); end if;
   return v_count;
 end $$;
 revoke all on function public.request_einvoices(bigint[]) from public, anon;
@@ -5001,7 +5026,7 @@ begin
   begin
     begin cfg := (select value::jsonb from public.store_settings where key = 'einvoice_config'); exception when others then cfg := null; end;
     if coalesce((cfg->>'auto')::boolean, false) and new.status = 'COMPLETED' then
-      if public.einvoice_enqueue(new.id, 'Tự động') is not null then perform public.einvoice_kick(); end if;
+      if public.einvoice_enqueue(new.id, 'Tự động') is not null then perform public.einvoice_process(); end if;
     end if;
   exception when others then
     raise warning 'Không tạo được hóa đơn điện tử tự động: %', sqlerrm;   -- không bao giờ làm hỏng việc bán hàng
@@ -5020,5 +5045,8 @@ do $$ begin
     alter publication supabase_realtime add table public.einvoices;
   end if;
 end $$;
+
+-- Hóa đơn thử đang chờ từ trước (khi chưa có Edge Function): xuất luôn
+select public.einvoice_issue_thu();
 
 notify pgrst, 'reload schema';
