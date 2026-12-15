@@ -112,3 +112,14 @@ Trang **Xuất HĐ** của web quản lý có công tắc **Tự động chuyể
 - **Tắt** (mặc định): như trước, hóa đơn chờ admin tích chọn rồi bấm **Chuyển KiotViet / Gửi máy tính xuất**.
 - **Bật**: máy trạm (tiện ích đã đăng nhập máy trạm và bật "Máy này tự xuất HĐ", hoặc trang Xuất HĐ đang tích "Máy này tự xuất HĐ") tự nhận cả hóa đơn **Chưa chuyển** vào Xuất HĐ **từ lúc bật**, không cần bấm nút. Hóa đơn có từ trước lúc bật vẫn phải tích chọn và bấm Chuyển (tránh đẩy cả loạt hóa đơn cũ).
 - Hóa đơn lỗi (thiếu mã, lệch tiền…) vẫn dừng và báo lỗi như cũ, không tự thử lại liên tục.
+
+## Theo dõi máy trạm từ web, hủy phiên, thử lại – mới ở bản 1.18.0
+
+Cần chạy `server/theo_doi_may_tram_xuat_hd.sql` trên Supabase một lần. Chưa chạy thì tiện ích vẫn xuất HĐ bình thường, chỉ không báo về web.
+
+- **Báo tình hình:** mỗi phút, và ngay khi xong hoặc lỗi một hóa đơn, máy trạm báo về web Xuất HĐ. Thông tin gồm: đang chờ hay đang xuất x/y, hóa đơn đang làm, lỗi làm phiên dừng, cửa sổ KiotViet ngầm còn mở không, phiên có đứng quá 8 phút không.
+- **Khung "Máy trạm xuất HĐ" trên web:** quá 3 phút máy trạm không báo về thì hiện **Mất liên lạc** (Chrome máy trạm hoặc máy ở shop tắt, mất mạng…).
+- **Hủy phiên từ web:** máy trạm nhận lệnh trong khoảng 1 phút và đóng cửa sổ KiotViet ngầm.
+  - Hóa đơn đang xuất dở được ghi lỗi để kiểm tra trên KiotViet. Chưa thanh toán thì bấm **Thử lại**. Đã thanh toán thì đừng thử lại, vì sẽ trùng.
+  - Hóa đơn chưa tới lượt được đưa về "Chưa chuyển".
+- **Thử lại:** áp dụng cho hóa đơn lỗi hoặc kẹt ở "Chờ tạo trên KiotViet". Hóa đơn về "Chờ máy tính xuất" và máy trạm làm lại. Không thử lại được hóa đơn đang nằm trong phiên đang chạy: phải hủy phiên trước.

@@ -253,6 +253,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const tabs = await chrome.tabs.query({ url: 'https://mploanphuong-ql.netlify.app/*' })
       for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: 'TRANSFER_ERROR', result }).catch(() => {})
       await stationNoteError(result)
+      reportSoon()
       const stNow = await getState()
       if (stNow.station) {
         stNow.stuckError = `Lỗi ở hóa đơn ${result.code}: ${result.error.slice(0, 160)}`
@@ -329,6 +330,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await setPending([...(await getPending()).filter((r) => r.id !== result.id), result])
       await pushResultToBeautyStore(result)
       await stationRecordDone(result)
+      reportSoon()
       // Chạy trọn một hóa đơn = giao diện vẫn dùng được: xóa lỗi lúc chạy và lời nhắc "vừa cập nhật"
       const uh = await getUiRaw()
       if (uh.runProblem || uh.notice) { uh.runProblem = ''; uh.notice = ''; await saveUi(uh) }
@@ -358,6 +360,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const wasStation = !!cur.station
       await setState({ orders: [], index: 0, results: [] })
       if (wasStation) { setAttention(false); await closeWorker(4000) }   // xong / hủy phiên ngầm: đóng cửa sổ ngầm
+      reportSoon()
       sendResponse({ ok: true })
     }
   })().catch((error) => sendResponse({ ok: false, error: error.message || String(error) }))
@@ -483,6 +486,7 @@ async function stationStartQueue(orders) {
   await setState({ orders, index: 0, results: [], startedAt: Date.now(), progressAt: Date.now(), autoStartedAt: null, station: true })
   const w = await openWorker()
   chrome.tabs.sendMessage(w.tabId, { type: 'SHOW_QUEUE', autoStart: true }).catch(() => { /* trang đang nạp: tự lấy phiên khi nạp xong */ })
+  reportSoon()
 }
 
 /** Phiên ngầm đang dở: cửa sổ bị đóng / dừng quá lâu -> mở lại (nếu chưa chạy) hoặc báo người xem */
@@ -542,7 +546,60 @@ async function stationTick(manual) {
     const m = e.message || ''
     if (/NOT_LOGGED_IN|SESSION_EXPIRED/.test(m)) await stationNote('Phiên đăng nhập máy trạm đã hết — hãy mở khung tiện ích và đăng nhập lại.')
     else await stationNote('Lỗi: ' + (m || 'không rõ'))
-  } finally { stationTicking = false }
+  } finally {
+    stationTicking = false
+    stationReport(true).catch(() => {})
+  }
+}
+
+// ---------- Báo tình hình máy trạm về web Xuất HĐ + nhận lệnh "Hủy phiên" từ web ----------
+// (máy chủ cần chạy server/theo_doi_may_tram_xuat_hd.sql; chưa chạy thì bỏ qua, không ảnh hưởng việc xuất HĐ)
+let reportAt = 0, reporting = false, reportMissing = false
+async function stationReport(force) {
+  if (reporting || reportMissing || (!force && Date.now() - reportAt < 20000)) return
+  if (!(await getStationSession())) return
+  reporting = true
+  try {
+    const st = await getState()
+    const cfg = await stGet(['stationEnabled', 'stationLastInfo'])
+    const busy = st.index < st.orders.length
+    const cur = busy ? st.orders[st.index] : null
+    const r = await sRpc('report_kiotviet_station', { p: {
+      version: chrome.runtime.getManifest().version, enabled: !!cfg.stationEnabled, info: cfg.stationLastInfo || '',
+      busy, total: st.orders.length, done: st.index, current_id: cur?.id ?? '', current_code: cur?.code || '',
+      order_ids: st.orders.map((o) => o.id), stuck_error: st.stuckError || '', worker_open: !!(await getWorker()),
+      started_at: st.startedAt || '', progress_at: st.progressAt || ''
+    } })
+    reportAt = Date.now()
+    if (r?.cancel_requested_at && !(r.cancel_done_at >= r.cancel_requested_at)) await stationCancelFromWeb()
+  } catch (e) {
+    if (/report_kiotviet_station|schema cache|does not exist/i.test(e.message || '')) reportMissing = true
+  } finally { reporting = false }
+}
+const reportSoon = () => setTimeout(() => stationReport(true).catch(() => {}), 300)
+
+/** Web bấm "Hủy phiên": đóng phiên đang dở. Hóa đơn đang xuất dở ghi lỗi (cần xem KiotViet đã thanh toán chưa rồi mới
+ *  "Thử lại"); các hóa đơn chưa tới lượt đưa về "Chưa chuyển". Cửa sổ KiotViet ngầm đóng lại (bỏ giỏ hàng dở). */
+async function stationCancelFromWeb() {
+  const st = await getState()
+  let note = 'Không có phiên nào đang chạy.'
+  if (st.index < st.orders.length) {
+    const cur = st.orders[st.index]
+    const started = !!st.autoStartedAt
+    const rest = st.orders.slice(started ? st.index + 1 : st.index).map((o) => o.id)
+    if (started && cur) {
+      await sRpc('note_kiotviet_transfer_error', { p_source_order_id: cur.id, p_error:
+        'Phiên bị hủy từ web khi đang xuất hóa đơn này. Kiểm tra trên KiotViet hóa đơn đã được thanh toán chưa: CHƯA thì bấm "Thử lại", RỒI thì đừng thử lại (sẽ trùng).' }).catch(() => {})
+    }
+    if (rest.length) await sRpc('unqueue_kiotviet_transfer_copies', { p_source_order_ids: rest }).catch(() => {})
+    note = `Đã hủy phiên ${st.index}/${st.orders.length}` + (started && cur ? `, hóa đơn ${cur.code} cần kiểm tra trên KiotViet` : '') + (rest.length ? `, ${rest.length} hóa đơn về "Chưa chuyển"` : '') + '.'
+  }
+  const wasStation = !!st.station
+  await setState({ orders: [], index: 0, results: [] })
+  setAttention(false)
+  if (wasStation) await closeWorker(0)
+  await stationNote('Web đã hủy phiên. ' + note)
+  await sRpc('ack_kiotviet_station_cancel', { p_note: note }).catch(() => {})
 }
 
 // Ghi kết quả / lỗi về máy chủ ngay tại tiện ích (không cần web Quản lý mở)
