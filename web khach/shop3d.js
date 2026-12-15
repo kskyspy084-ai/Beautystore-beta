@@ -30,7 +30,10 @@ document.getElementById('app').outerHTML = `<div id="view"><div id="cam"><div id
 <nav class="thanh" id="thanh" aria-label="Các trang của shop"></nav>
 `
 document.getElementById('toasts')?.remove()
-const get = (path) => fetch(`${U}/rest/v1/${path}`, { headers: { apikey: K, Authorization: 'Bearer ' + K } }).then((r) => r.json())
+// mạng điện thoại hay chập chờn: hỏng thì thử lại 2 lần (cách 0,8s, 1,6s), tránh kệ trống
+const get = (path, lan = 0) => fetch(`${U}/rest/v1/${path}`, { headers: { apikey: K, Authorization: 'Bearer ' + K } })
+  .then((r) => { if (!r.ok && r.status >= 500) throw new Error(r.status); return r.json() })
+  .catch((e) => { if (lan >= 2) throw e; return new Promise((x) => setTimeout(x, 800 * (lan + 1))).then(() => get(path, lan + 1)) })
 const vnd = (n) => Number(n || 0).toLocaleString('vi-VN') + 'đ'
 const $ = (id) => document.getElementById(id)
 const world = $('world'), cam = $('cam'), view = $('view')
@@ -45,9 +48,32 @@ KHU.forEach((k, i) => { k.ben = i < 4 ? -1 : 1; k.z = BAYS[i % 4] })
 
 // Mặt có chữ (món hàng, biển, nút) vẽ to gấp đôi rồi thu nửa: trình duyệt vẽ mặt 3D ở độ phân giải thấp rồi phóng lên nên chữ mờ;
 // vẽ gấp đôi thì chữ, giá, ảnh sắc nét (lớp x2 trong shop3d.css là kích thước gấp đôi)
-const X2 = /^(sp|bien-ke|bien-treo|bien-may|nut-them|dau-tuong|chu-ban)\b/
+const KHUAT = new Set()   // vật đặt thẳng trong tiệm: chế độ nhẹ ẩn khi nằm ngoài tầm nhìn (xem anNgoaiTam)
+// Điện thoại/máy tính bảng (màn cảm ứng): chế độ nhẹ. Màn hình vốn nét gấp 2-3 nên thẻ hàng không cần vẽ gấp đôi;
+// bỏ tia sáng/vũng sáng trong suốt chồng lớp và bóng mờ (chip đồ hoạ điện thoại phải vẽ đè nhiều lớp mỗi khung hình)
+const NHE = matchMedia('(pointer: coarse)').matches || /[?&]nhe\b/.test(location.search)
+if (NHE) document.body.classList.add('nhe')
+// ?fps: bộ đếm khung hình ở góc màn hình, để đo độ mượt trên điện thoại thật
+if (/[?&]fps\b/.test(location.search)) {
+  const o = document.createElement('div')
+  o.style.cssText = 'position:fixed;left:8px;top:72px;z-index:99;background:rgba(0,0,0,.72);color:#7CFC7C;font:600 13px/1.45 monospace;padding:5px 9px;border-radius:8px;pointer-events:none;white-space:pre'
+  document.body.appendChild(o)
+  let n = 0, kh = 0, t0 = performance.now(), tr = t0
+  const dem = (t) => {
+    n++; if (t - tr > 50) kh++; tr = t
+    if (t - t0 >= 1000) {
+      const anh = [...document.querySelectorAll('#world img')], nho = anh.filter((i) => i.src.startsWith('blob:')).length
+      o.textContent = `${Math.round(n * 1000 / (t - t0))} khung/giây\n${kh} lần khựng\nảnh nhỏ ${nho}/${anh.length}\n${NHE ? 'chế độ nhẹ' : 'chế độ thường'} · dpr ${+devicePixelRatio.toFixed(2)}`
+      n = 0; kh = 0; t0 = t
+    }
+    requestAnimationFrame(dem)
+  }
+  requestAnimationFrame(dem)
+}
+const X2 = NHE ? /^(dau-tuong|chu-ban)\b/ : /^(sp|bien-ke|bien-treo|bien-may|nut-them|dau-tuong|chu-ban)\b/
 function dat(el, x, y, z, ry = 0, rx = 0, extra = '') {
   if (el.classList.contains('x2')) extra += ' scale(.5)'
+  if (NHE && el.parentElement === world) { el.vt = [x, z]; KHUAT.add(el) }
   el.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateY(${ry}deg) rotateX(${rx}deg) ${extra} translate(-50%,-50%)`
   return el
 }
@@ -59,6 +85,10 @@ for (let z = -O / 2; z > -D; z -= O) {
   const i = Math.round(-z / O - 0.5)
   dat(tao('san' + (i % 3 === 1 ? ' den' : '')), 0, SAN, z, 0, 90)
   dat(tao('tran' + (i % 3 === 1 ? ' den' : '')), 0, TRAN, z, 0, -90)
+  // chế độ nhẹ: thảm giữa và khay trần là tấm một màu riêng nằm sát sàn/trần (tấm dưới màu chỉ vàng rộng hơn 4px làm viền),
+  // để mọi mặt lớn đều đặc một màu, không tốn bộ nhớ đồ hoạ (xem shop3d.css, "chế độ nhẹ")
+  if (NHE) for (const [cls, y, rx] of [['tham chi', SAN - 0.5, 90], ['tham', SAN - 1, 90], ['khay chi', TRAN + 0.5, -90], ['khay', TRAN + 1, -90]])
+    dat(tao('soc ' + cls + (i % 3 === 1 ? ' den' : '')), 0, y, z, 0, rx)
   dat(tao('tuong doc'), -W, (SAN + TRAN) / 2, z, 90)
   dat(tao('tuong doc'), W, (SAN + TRAN) / 2, z, -90)
 }
@@ -99,7 +129,8 @@ const mamQuay = tao('mam-quay', '', mam)
 for (const ry of [0, 180]) dat(tao('bien-treo', '<div class="neon">BÁN CHẠY</div>'), BAN.x, -210, BAN.z, ry)
 for (const dx of [-110, 110]) dat(tao('day-treo hai-mat'), BAN.x + dx, -305, BAN.z)
 // chữ "MỸ PHẨM LOAN PHƯƠNG" phát sáng uốn theo chân bàn tròn (mỗi chữ cái một mặt, xếp theo cung), hai phía trước/sau
-{ const rr = BAN.r * Math.cos(Math.PI / 24) + 1.5
+// đặt ngoài cả mép 24 mặt chân bàn (bán kính BAN.r): chữ cắt xuyên mặt bàn thì điện thoại xếp lớp sai, mất chữ
+{ const rr = BAN.r + 2
   const rong = (ch) => 1.9 * (ch === ' ' ? 9 : /[MWƯ]/.test(ch) ? 21 : /[ĐNHGOƠ]/.test(ch) ? 18 : 15)   // bề ngang mỗi chữ (đơn vị shop)
   for (const giua of [0, 180]) for (const [dong, y] of [['MỸ PHẨM', 150], ['LOAN PHƯƠNG', 220]]) {
     let s = -[...dong].reduce((t, ch) => t + rong(ch), 0) / 2
@@ -193,13 +224,14 @@ document.body.insertAdjacentHTML('beforeend', '<div class="roi-le" aria-hidden="
 function chao(x, z) { dat(tao('den-tran'), x, TRAN + 1, z, 0, -90) }
 // tia: tấm dọc, đỉnh nón ở mép trên (ax %), hướng 'huong' độ (180 = thẳng xuống), xoè 'xoe' độ; mép nón chuyển mềm
 function tia(x, y, z, ry, w, h, ax, huong, xoe, m = 1) {
+  if (NHE) return
   const e = dat(tao('roi hai-mat'), x, y, z, ry); e.style.width = w + 'px'; e.style.height = h + 'px'
   const a = xoe / 2
   const k = (v) => (v * m).toFixed(3)
   e.style.background = `conic-gradient(from ${huong - a * 2}deg at ${ax}% 0%, transparent 0deg, rgba(255,226,186,${k(.05)}) ${a * 0.7}deg,`
     + ` rgba(255,232,198,${k(.17)}) ${a * 1.4}deg, rgba(255,240,214,${k(.24)}) ${a * 2}deg, rgba(255,232,198,${k(.17)}) ${a * 2.6}deg, rgba(255,226,186,${k(.05)}) ${a * 3.3}deg, transparent ${a * 4}deg)`
 }
-function vung(x, y, z, w, d) { const e = dat(tao('vung'), x, y, z, 0, 90); e.style.width = w + 'px'; e.style.height = d + 'px' }
+function vung(x, y, z, w, d) { if (NHE) return; const e = dat(tao('vung'), x, y, z, 0, 90); e.style.width = w + 'px'; e.style.height = d + 'px' }
 KHU.forEach((k) => {
   const x0 = k.ben * W, vao = -k.ben
   for (const dz of [-150, 150]) {
@@ -223,13 +255,65 @@ for (const q of [QUAY, QUAY2]) {
 const SP = new Map()
 world.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden' }, true)
 function theSP(p, cha = world, moi = false) {
-  const e = tao('sp', `${moi ? '<span class="the-moi">MỚI</span>' : ''}<img src="${p.image_url}" alt="" decoding="async"><b>${vnd(p.deal_price || p.sale_price)}</b>`, cha)
+  const e = tao('sp', `${moi ? '<span class="the-moi">MỚI</span>' : ''}<img alt=""><b>${vnd(p.deal_price || p.sale_price)}</b>`, cha)
+  napAnh(e.querySelector('img'), p.image_url)
   e.dataset.id = p.id; SP.set(String(p.id), p); return e
 }
-const HOP_SAU = 12   // độ dày hộp hàng trên bàn bán chạy
+// ---------- ảnh thu nhỏ ----------
+// Ảnh hàng gốc tới 1500×1500 mà thẻ trên kệ chỉ ~90px: giải nén cả trăm ảnh gốc tốn gần 1GB bộ nhớ đồ hoạ, điện thoại giật/vẽ thiếu.
+// Thu nhỏ ngay trên máy khách (4 ảnh một lúc), lưu bản nhỏ vào bộ nhớ đệm trình duyệt để lần sau dùng luôn.
+// Máy chủ ảnh không cho đọc (CORS) thì dùng ảnh gốc như cũ.
+const CO_NHO = NHE ? 240 : 320, KHO_NHO = 'anh-nho-v1'
+const daNho = new Map(), choNho = []
+let dangNho = 0
+function anhNho(url) {
+  if (!daNho.has(url)) daNho.set(url, new Promise((xong) => { choNho.push([url, xong]); chayNho() }))
+  return daNho.get(url)
+}
+function chayNho() {
+  while (dangNho < 4 && choNho.length) {
+    const [url, xong] = choNho.shift(); dangNho++
+    lamNho(url).catch(() => url).then((u) => { xong(u); dangNho--; chayNho() })
+  }
+}
+async function lamNho(url) {
+  const kho = 'caches' in self ? await caches.open(KHO_NHO).catch(() => null) : null
+  const khoa = location.origin + '/__anh-nho/' + CO_NHO + '?u=' + encodeURIComponent(url)
+  const co = await kho?.match(khoa).catch(() => null)
+  if (co) return URL.createObjectURL(await co.blob())
+  const img = new Image(); img.crossOrigin = 'anonymous'; img.decoding = 'async'; img.src = url
+  await img.decode()
+  const k = CO_NHO / Math.max(img.naturalWidth, img.naturalHeight)
+  if (!(k < 1)) return url
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k)
+  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, cv.width, cv.height)
+  img.src = ''
+  const blob = await new Promise((xong) => cv.toBlob(xong, 'image/webp', 0.86))
+  if (!blob) return url
+  kho?.put(khoa, new Response(blob, { headers: { 'Content-Type': blob.type } })).catch(() => {})
+  return URL.createObjectURL(blob)
+}
+function napAnh(img, url) { if (img && url) anhNho(url).then((u) => { img.src = u }) }
+const GOC_BAN = [-54, -18, 18, 54, 126, 162, 198, 234], R_BAN = 160   // chỗ đặt thẻ hàng trên bàn bán chạy: góc quanh tâm bàn, bán kính
 const COT = 'id,name,variant,brand,origin,unit,sale_price,deal_price,deal_id,deal_remaining,stock_hint,image_url,category_id,category_parent_id'
 const CO_ANH = 'in_stock=eq.true&image_url=not.is.null&image_url=neq.'
-function bayLen(p, cho, moi) { const [x, y, z, ry] = cho; const el = dat(theSP(p, world, moi), x, y, z, ry); el.dataset.xz = x + ',' + z; el.cho = cho; return el }
+// Thẻ cùng một tầng kệ gộp vào một tấm phẳng (transform-style: flat): trình duyệt chỉ phải sắp xếp 1 mặt 3D thay vì 4-5
+// mỗi khung hình. Mỗi tầng một tấm riêng, nằm gọn giữa hai tấm ván: tấm cắt ngang ván thì điện thoại xếp lớp sai, mất cả tầng hàng.
+function matKe(k, y) {
+  k.mat ??= {}
+  if (k.mat[y]) return k.mat[y]
+  const n = k.cho.length, cx = k.cho.reduce((t, q) => t + q[0], 0) / n, cz = k.cho.reduce((t, q) => t + q[2], 0) / n, ry = k.cho[0][3]
+  const m = dat(tao('mat-ke'), cx, y, cz, ry); m.tam = [cx, cz, ry * Math.PI / 180]
+  m.bk = Math.max(...k.cho.map((q) => Math.hypot(q[0] - cx, q[2] - cz))) + 60   // tấm rộng 0×0, bán kính tính theo các ô hàng
+  return (k.mat[y] = m)
+}
+function bayLen(p, cho, moi, k) {
+  const [x, y, z] = cho, mat = matKe(k, y), [cx, cz, a] = mat.tam
+  const lx = (x - cx) * Math.cos(a) - (z - cz) * Math.sin(a)      // vị trí trên mặt kệ (đổi từ toạ độ tiệm)
+  const el = theSP(p, mat, moi)
+  el.style.transform = `translate(${lx.toFixed(1)}px,0)${el.classList.contains('x2') ? ' scale(.5)' : ''} translate(-50%,-50%)`
+  el.dataset.xz = x + ',' + z; el.cho = cho; return el
+}
 // mỗi kệ bày một "trang" hàng; nút Xem thêm dưới kệ đổi sang trang kế tiếp (hết thì quay lại đầu)
 async function bayKe(k) {
   const n = k.cho.length
@@ -237,7 +321,7 @@ async function bayKe(k) {
   if ((!Array.isArray(ds) || !ds.length) && k.off) { k.off = 0; ds = await get(`v_catalog?select=${COT}&${CO_ANH}&${k.loc}&limit=${n}&offset=0`) }
   if (!Array.isArray(ds)) return
   for (const e of k.the || []) e.remove()
-  k.the = ds.map((p, i) => bayLen(p, k.cho[i], k.moi))
+  k.the = ds.map((p, i) => bayLen(p, k.cho[i], k.moi, k))
   k.the.forEach((e, i) => { e.style.animation = `len-ke .5s ${i * 0.03}s both`; e.addEventListener("animationend", () => { e.style.animation = "" }, { once: true }) })
   k.het = ds.length < n
 }
@@ -260,16 +344,10 @@ const KE_MOI = { cho: CHO_MOI, moi: true, off: 0, loc: 'order=created_at.desc' }
 nutThem(KE_MOI, MOI.x, 168, -66, 180)
 bayKe(KE_MOI)
 get(`v_catalog?select=${COT}&in_stock=eq.true&image_url=not.is.null&image_url=neq.&order=sold_count.desc.nullslast&limit=8`).then((ds) => {
-  (Array.isArray(ds) ? ds : []).forEach((p, i, a) => {
-    // mỗi món là một hộp: mặt trước là thẻ hàng (bấm được), hai mặt bên, nắp trên, mặt sau có ảnh mờ
-    const hop = tao('hop', '', mamQuay); hop.style.transform = `rotateY(${i * 360 / a.length}deg) translateZ(135px)`
-    const e = theSP(p, hop); e.goc = i * 360 / a.length; e.style.transform = `translate3d(0,0,${HOP_SAU / 2}px) scale(.5) translate(-50%,-100%)`
-    const mat = (cls, tf, html = '') => { tao(cls, html, hop).style.transform = tf }
-    const r = 50, h = 132, d = HOP_SAU / 2
-    mat('hop-ben', `translate3d(${r}px,${-h}px,${d}px) rotateY(90deg)`)
-    mat('hop-ben trai', `translate3d(${-r}px,${-h}px,${-d}px) rotateY(-90deg)`)
-    mat('hop-nap', `translate3d(${-r}px,${-h}px,${-d}px) rotateX(90deg)`)
-    mat('hop-lung', `translate3d(${r}px,${-h}px,${-d}px) rotateY(180deg)`, `<img src="${p.image_url}" alt=""><b>${vnd(p.deal_price || p.sale_price)}</b>`) })
+  // thẻ hàng phẳng đứng yên quanh mép bàn: 4 món quay ra lối vào, 4 món quay về phía quầy (bàn không quay, không hộp 3D)
+  ;(Array.isArray(ds) ? ds : []).slice(0, GOC_BAN.length).forEach((p, i) => {
+    const cho = tao('hop', '', mamQuay); cho.style.transform = `rotateY(${GOC_BAN[i]}deg) translateZ(${R_BAN}px)`
+    const e = theSP(p, cho); e.goc = GOC_BAN[i]; e.style.transform = `${e.classList.contains('x2') ? 'scale(.5) ' : ''}translate(-50%,-100%)` })
 })
 
 // ---------- máy quay ----------
@@ -345,11 +423,40 @@ function ve() {
   if (!sx) { sx = mapEl.clientWidth / (2 * W); sz = (mapEl.clientHeight - 16) / D }
   toi.style.transform = `translate(${((c.x + W) * sx).toFixed(1)}px,${(8 + Math.min(D, -c.z) * sz).toFixed(1)}px) rotate(${c.yaw.toFixed(1)}deg)`
 }
+// Bàn xoay và chữ chạy trên bảng tin: có hoạt hình trong không gian 3D thì mỗi khung hình trình duyệt phải sắp xếp lại cả tiệm
+// (điện thoại đứng yên cũng chỉ còn ~55 khung/giây). Chỉ cho chạy khi đứng gần và đang nhìn về phía nó.
+let demKhung = 0
+// Chế độ nhẹ: ẩn vật nằm sau lưng hoặc ngoài hai mép khung nhìn (chừa rộng ~18° mỗi bên cho lúc quay nhanh).
+// Điện thoại vẫn phải vẽ và giữ bộ nhớ cho cả những mặt không thấy (tường, kệ sát hai bên lối vào...) đến mức vượt bộ nhớ đồ hoạ.
+let cuoiKhuat = ''
+function anNgoaiTam() {
+  const khoa = `${Math.round(c.x / 20)},${Math.round(c.z / 20)},${Math.round(c.yaw)},${innerWidth}`
+  if (khoa === cuoiKhuat) return
+  cuoiKhuat = khoa
+  const r = c.yaw * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r)
+  const T = Math.tan(Math.min(80, Math.atan(innerWidth / 2 / P) * 180 / Math.PI + 18) * Math.PI / 180)
+  for (const el of KHUAT) {
+    const R = el.bk ??= Math.max(el.offsetWidth, el.offsetHeight) * (el.classList.contains('x2') ? 0.25 : 0.5) + 30
+    const dx = el.vt[0] - c.x, dz = el.vt[1] - c.z, doc = dx * fx + dz * fz, ngang = Math.abs(dx * fz - dz * fx)
+    const an = doc < -R || ngang > doc * T + R * 1.4
+    if (an !== !!el.an) { el.an = an; el.style.visibility = an ? 'hidden' : '' }
+  }
+}
+function hoatHinhGan() {
+  const r = c.yaw * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r)
+  const thay = (x, z, xa) => { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); return d < xa && (d < 260 || (dx * fx + dz * fz) / d > 0.35) }
+  const dat1 = (el, on) => { const v = on ? 'running' : 'paused'; if (el && el.style.animationPlayState !== v) el.style.animationPlayState = v }
+  dat1($('bt-dai'), thay(TIN.x, TIN.z, 1500))
+}
 let truoc = 0
 function lap(t) {
   if (innerWidth !== rongTruoc || innerHeight !== caoTruoc) coKhung()
   buoc(Math.min(0.05, truoc ? (t - truoc) / 1000 : 0.016)); truoc = t
-  if (cam.style.willChange === 'transform' && performance.now() - lucDoi > 220) cam.style.willChange = 'auto'
+  // máy tính: dừng lại thì vẽ lại cả tiệm cho chữ nét. Điện thoại thì không: màn vốn nét gấp 2-3, còn vẽ lại ở độ nét cao
+  // làm vượt bộ nhớ đồ hoạ, máy vẽ thiếu từng mảng (mất thanh nút, mất chữ)
+  if (!NHE && cam.style.willChange === 'transform' && performance.now() - lucDoi > 220) cam.style.willChange = 'auto'
+  if (++demKhung % 12 === 0) hoatHinhGan()
+  if (NHE && demKhung % 3 === 0) anNgoaiTam()
   requestAnimationFrame(lap)
 }
 function buoc(dt) {
@@ -406,14 +513,12 @@ view.addEventListener('pointerup', (e) => {
   const r = c.yaw * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r)
   let tot = null, gan = Infinity
   for (const el of document.querySelectorAll('.sp, .cham')) {
+    if (el.an || el.parentElement.an) continue   // đang ẩn vì ngoài tầm nhìn
     const b = el.getBoundingClientRect()
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) continue
     if (b.width > innerWidth * 1.5 || b.height > innerHeight * 1.5) continue   // mặt phẳng nghiêng sát mắt: khung tính ra méo khổng lồ
     let [x, z] = (el.dataset.xz || `${BAN.x},${BAN.z}`).split(',').map(Number)
-    if (el.goc != null) {   // hộp trên bàn quay: vị trí theo góc bàn đang quay tới
-      const m = new DOMMatrix(getComputedStyle(mamQuay).transform), t = (Math.atan2(-m.m13, m.m11) * 180 / Math.PI + el.goc) * Math.PI / 180
-      x = BAN.x + Math.sin(t) * 135; z = BAN.z + Math.cos(t) * 135
-    }
+    if (el.goc != null) { const t = el.goc * Math.PI / 180; x = BAN.x + Math.sin(t) * R_BAN; z = BAN.z + Math.cos(t) * R_BAN }   // thẻ trên bàn bán chạy
     const dx = x - c.x, dz = z - c.z, d = dx * fx + dz * fz
     const ngang = dx * Math.cos(r) + dz * Math.sin(r)
     if (Math.abs(ngang) > d * 1.3) continue                                       // nằm lệch hẳn sang bên, ngoài tầm nhìn
@@ -596,12 +701,12 @@ $('kq-tim').addEventListener('click', (e) => {
 })
 function danToi(p) {
   // món đã có trên kệ thì dùng luôn; chưa có thì shop "bày" nó vào ô cuối kệ đúng danh mục (hoặc bàn hàng mới)
-  let el = [...document.querySelectorAll('#world > .sp')].find((x) => x.dataset.id === String(p.id))
+  let el = [...document.querySelectorAll('#world .mat-ke > .sp')].find((x) => x.dataset.id === String(p.id))
   if (!el) {
     const k = khuCua(p), cu = k ? k.the?.[k.cho.length - 1] || null : null
     const cho = k ? k.cho[k.cho.length - 1] : CHO_MOI[CHO_MOI.length - 1]
-    const old = [...document.querySelectorAll('#world > .sp')].find((x) => x.cho === cho)
-    old?.remove(); el = bayLen(p, cho, !k); if (k?.the) k.the[k.cho.length - 1] = el
+    const old = [...document.querySelectorAll('#world .mat-ke > .sp')].find((x) => x.cho === cho)
+    old?.remove(); el = bayLen(p, cho, !k, k || KE_MOI); if (k?.the) k.the[k.cho.length - 1] = el
   }
   danhDau?.el.classList.remove('chi')
   const [x, , z] = el.cho
@@ -791,5 +896,5 @@ soGio()
 khiDoiKhung = doKhung; doKhung()
 
 window.__dan = (id) => danToi(SP.get(String(id)))
-window.__den = (x, z, yaw) => { Object.assign(c, { x, z, yaw }); yawMuc = yaw; v = vMuc = 0; dich = null; if (z < 600 && !cuaMo) { cuaMo = true; datCua(true) } ve() }  // để thử
+window.__den = (x, z, yaw) => { Object.assign(c, { x, z, yaw }); yawMuc = yaw; v = vMuc = 0; dich = null; if (z < 600 && !cuaMo) { cuaMo = true; datCua(true) } ve(); if (NHE) anNgoaiTam() }  // để thử
 requestAnimationFrame(lap)

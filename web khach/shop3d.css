@@ -75,8 +75,7 @@ html, body { height: 100%; overflow: hidden; background: #120a1c; font-family: s
   background: radial-gradient(circle at 40% 35%, #fff, #f4e8ea 55%, #dcc7cb); box-shadow: inset 0 0 0 6px #c9a24a; }
 .chan-ban { width: 53px; height: 150px; background: linear-gradient(#3a1838, #1f0d22); border-top: 4px solid #c9a24a; }
 .mam { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
-.mam-quay { position: absolute; left: 0; top: 0; transform-style: preserve-3d; animation: quay 28s linear infinite; }
-@keyframes quay { to { transform: rotateY(360deg); } }
+.mam-quay { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
 .mam .sp { width: 100px; height: 132px; }
 .mam .sp img { height: 104px; }
 .bien-treo { width: 300px; height: 70px; display: grid; place-items: center; border-radius: 35px; background: linear-gradient(#3a1838, #24102a);
@@ -229,7 +228,7 @@ body.dem .vien-toi { background: radial-gradient(ellipse 85% 75% at 50% 50%, tra
 .dong-sp .gia { font: 800 14px system-ui; color: #e0357a; }
 .dong-sp .bo { border: 0; background: none; color: #b0607f; font-size: 18px; cursor: pointer; padding: 4px 8px; }
 .trong { text-align: center; color: #8a6a78; padding: 20px; font: 500 14px system-ui; }
-@media (prefers-reduced-motion: reduce) { .mam-quay, .sp.chi, .mui-ten { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sp.chi, .mui-ten { animation: none; } }
 
 /* ---------- tường cuối: logo và tên shop ở trên, giữa là màn hình Sản phẩm ---------- */
 .tuong-cuoi { align-content: start; padding-top: 26px; }
@@ -505,17 +504,8 @@ body.dem .x2 .neon.nho, body.dem .neon.nho { color: #ffe6ef; text-shadow: 0 0 6p
 body.dem .bien-ke, body.dem .bien-treo, body.dem .bien-may { text-shadow: 0 0 2px #fff, 0 0 10px rgba(233,143,174,.7); }
 .bt-dai { text-shadow: 0 0 2px #fff, 0 0 12px rgba(233,143,174,.6); }
 
-/* ===== hộp hàng 3D trên bàn bán chạy (rộng 100, cao 132, dày 46) ===== */
+/* ===== thẻ hàng trên bàn bán chạy ===== */
 .mam .x2.sp { border-radius: 8px; box-shadow: none; } .mam .x2.sp img { border-radius: 8px 8px 0 0; } .mam .x2.sp b { border-radius: 0 0 8px 8px; }
-.hop-ben { width: 12px; height: 132px; border-radius: 3px;
-  background: linear-gradient(transparent calc(100% - 28px), var(--hong) calc(100% - 28px)), linear-gradient(90deg, #f6ede7, #e6d6cc); box-shadow: inset 0 0 0 1px rgba(120,80,90,.15); }
-.hop-ben::after { content: ""; position: absolute; inset: 0; background: rgba(60,25,40,.22); border-radius: 3px; }   /* mặt bên phải khuất sáng */
-.hop-ben.trai::after { background: rgba(255,255,255,.08); }
-.hop-nap { width: 100px; height: 12px; border-radius: 3px; background: linear-gradient(#fffaf6, #efe3db); box-shadow: inset 0 0 0 1px rgba(120,80,90,.12); }
-.hop-lung { width: 100px; height: 132px; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; background: #f3e9e3; }
-.hop-lung img { height: 104px; object-fit: contain; opacity: .55; filter: grayscale(.3) blur(.3px); transform: scaleX(-1); background: #fff; }
-.hop-lung b { flex: 1; display: grid; place-items: center; font: 800 10px system-ui; color: #fff; background: #b8567c; }
-body.dem .hop-ben, body.dem .hop-nap, body.dem .hop-lung { filter: brightness(.7); }
 
 /* chữ phát sáng uốn quanh chân bàn (vẽ gấp đôi) */
 .chu-ban { width: 84px; height: 128px; display: grid; place-items: center; font: 900 96px/1 system-ui; color: #fff; transform-style: flat;
@@ -562,8 +552,6 @@ body:not(.dem) .chu-ban { color: #fff4f8; text-shadow: 0 0 2px #fff, 0 0 8px #e9
 .x2.sp { box-shadow: 0 20px 28px -16px rgba(30,15,20,.6); }
 .sp:hover { outline-color: var(--vang); }
 .x2.sp.chi { box-shadow: 0 0 0 8px var(--vang), 0 0 40px 12px rgba(232,211,160,.8); }
-.hop-ben { background: linear-gradient(transparent calc(100% - 28px), var(--tham) calc(100% - 28px)), linear-gradient(90deg, #f7f2ec, #e6ddd3); }
-.hop-lung b { background: var(--tham); color: var(--vang-sang); }
 /* nút Xem thêm: viền vàng trên nền nâu thẫm */
 .nut-them, .x2.nut-them { background: var(--tham); color: var(--vang-sang); }
 .x2.nut-them { box-shadow: 0 12px 28px -12px rgba(30,15,20,.6), inset 0 0 0 4px var(--vang); }
@@ -670,8 +658,6 @@ body.dem .san.den::before { background: radial-gradient(ellipse 300px 200px at 5
 .x2.sp { box-shadow: 0 20px 28px -16px rgba(110,70,130,.45); }
 .sp:hover { outline-color: var(--hong); }
 .x2.sp.chi { box-shadow: 0 0 0 8px var(--hong), 0 0 40px 12px var(--hong2); }
-.hop-ben { background: linear-gradient(transparent calc(100% - 28px), var(--hong) calc(100% - 28px)), linear-gradient(90deg, #fff, #f1e8f4); }
-.hop-lung b { background: var(--hong); color: #fff; }
 .nut-them, .x2.nut-them { background: linear-gradient(var(--hong2), var(--hong)); color: #fff; }
 .x2.nut-them { box-shadow: 0 12px 28px -12px rgba(224,127,168,.8), inset 0 0 0 4px rgba(255,255,255,.45); }
 /* bàn bán chạy: mặt đá trắng viền vàng, chân tím nhạt, chữ trắng phát sáng hồng */
@@ -935,8 +921,6 @@ body.dem .den-chum i { box-shadow: 0 0 30px 10px rgba(255,190,225,.7), 0 0 80px 
 .x2.sp { box-shadow: 0 20px 28px -16px rgba(0,0,0,.45); }
 .sp:hover { outline-color: var(--s-nhan2); }
 .x2.sp.chi { box-shadow: 0 0 0 8px var(--s-nhan2), 0 0 40px 12px rgba(var(--s-sang),.8); }
-.hop-ben { background: linear-gradient(transparent calc(100% - 28px), var(--s-nhan2) calc(100% - 28px)), linear-gradient(90deg, #fff, #eee8ee); }
-.hop-lung b { background: var(--s-nhan2); color: var(--s-nhan-chu); }
 .nut-them, .x2.nut-them { background: linear-gradient(var(--s-nhan1), var(--s-nhan2)); color: var(--s-nhan-chu); }
 .x2.nut-them { box-shadow: 0 12px 28px -12px rgba(var(--s-sang),.8), inset 0 0 0 4px rgba(255,255,255,.4); }
 .mat-ban { background: radial-gradient(circle at 40% 35%, var(--s-tam1), var(--s-tam2) 55%, var(--s-tuong3)); box-shadow: inset 0 0 0 6px var(--s-chi); }
@@ -1077,4 +1061,68 @@ body.xem .roi-le { opacity: .35; }
 .mep-ke { border-bottom-width: 1px; box-shadow: 0 5px 12px rgba(var(--s-sang),.18); }
 .lung-ke { box-shadow: inset 0 0 0 10px var(--s-lung-vien), inset 0 0 0 11px var(--s-chi), inset 0 0 30px rgba(0,0,0,.08); }
 /* Hồng – kem: chân bàn hồng phấn nên chữ ban ngày dùng hồng đậm viền sáng cho rõ */
+/* chân bàn bán chạy màu kem ngà (thảm lối đi đã hồng phấn, chân bàn cùng màu thì lẫn vào sàn) */
+:root[data-theme="rose"] .chan-ban { background: linear-gradient(#fffbf7, #f2e4d9); border-top-color: var(--s-chi); }
 :root[data-theme="rose"] body:not(.dem) .chu-ban { color: #b5174f; text-shadow: 0 0 1px #fff, 0 0 6px rgba(255,255,255,.95), 0 0 16px rgba(255,220,230,.9); }
+
+/* ===== chế độ nhẹ cho điện thoại (body.nhe, màn cảm ứng): bỏ bóng mờ, bớt một lớp hạt rơi ===== */
+body.nhe .sp, body.nhe.dem .sp, body.nhe .mam .sp { box-shadow: none; }
+body.nhe .sp.chi { box-shadow: 0 0 0 4px var(--s-nhan2); }
+body.nhe .mep-ke, body.nhe.dem .mep-ke { box-shadow: none; }
+body.nhe .roi-le i + i { display: none; }
+body.nhe .sp b { font-size: 12px; }
+/* tấm phẳng chứa các thẻ của một mặt kệ: thẻ vẽ chung vào tấm, không phải mặt 3D riêng */
+.mat-ke { width: 0; height: 0; transform-style: flat; }
+.mat-ke > .sp { transform-style: flat; }
+/* Chế độ nhẹ: mặt "lá" vẽ phẳng. Với preserve-3d, lớp phủ ban đêm (::before) và chữ con của mỗi mảng sàn/tường/kệ
+   thành lớp vẽ riêng cỡ cả bức tường: điện thoại hết bộ nhớ đồ hoạ, vẽ thiếu từng mảng (mất thanh trên/dưới, mất chữ).
+   Chỉ bàn xoay và hộp hàng trên bàn có mặt 3D con nên giữ preserve-3d. */
+body.nhe #world .o { transform-style: flat; }
+body.nhe #world :is(.mam, .mam-quay, .hop) { transform-style: preserve-3d; }
+/* Chế độ nhẹ: mặt lớn tô MỘT MÀU ĐẶC. Trình duyệt chỉ nhận ra ô một màu (không tốn bộ nhớ đồ hoạ) khi mặt được vẽ bằng
+   khối màu đặc; dải chuyển màu (linear-gradient), bóng trong (inset box-shadow) hay lớp phủ trong suốt làm mọi ô của mặt
+   thành ảnh riêng. Đo trên Samsung S22: chỉ riêng chỉ vàng vẽ bằng gradient trên sàn/trần đã làm điện thoại hết bộ nhớ,
+   đứng ở lối vào ban ngày thì mất cả kệ hai bên, bảng tin, chữ trên bàn.
+   Mép thảm nằm giữa mặt sàn cũng đủ làm cả dải ô không còn một màu, nên thảm giữa và khay trần là tấm riêng (.soc, dựng
+   trong shop3d.js) nằm sát trên sàn/dưới trần, tấm màu chỉ vàng rộng hơn lót dưới làm viền.
+   Bỏ ron gạch, vân sàn, ô trần, vũng sáng đèn. */
+body.nhe .san, body.nhe .san.den { background: var(--s-san2); }
+body.nhe .tran { background: var(--s-tran2); }
+.soc { height: 252px; margin-top: -1px; pointer-events: none; }
+.soc.tham { width: 400px; background: var(--s-tham); }
+.soc.khay { width: 636px; background: var(--s-khay); }
+.soc.tham.chi { width: 408px; background: var(--s-chi); }
+.soc.khay.chi { width: 644px; background: var(--s-chi); }
+/* đèn ống giữa khay: vẽ trên tấm khay (tấm khay che mất đèn của mặt trần), bỏ quầng sáng mờ */
+body.nhe .tran.den::after { display: none; }
+.soc.khay.den:not(.chi)::after { content: ""; position: absolute; left: 50%; top: 50%; width: 320px; height: 16px; transform: translate(-50%,-50%);
+  border-radius: 8px; background: #fffdf8; }
+body.nhe .tuong { background: var(--s-tuong2); }
+body.nhe .tuong-cuoi { background: var(--s-cuoi2); }
+body.nhe .mat-tien, body.nhe .tu-duoi { background: var(--s-noi2); }
+body.nhe .tam-ke { background: var(--s-tam2); }
+body.nhe .lung-ke { background: var(--s-lung2); }
+body.nhe .via-he { background: #3b3440; }
+:root[data-theme="rose"] body.nhe .via-he { background: #c6babd; }
+body.nhe.dem :is(.mat-ban, .quay-tren, .dao-tren)::before { background: rgba(var(--s-dem),.66); }
+body.nhe .san.den::before, body.nhe .san.den::after, body.nhe.dem .lung-ke::after { display: none; }
+/* ban đêm: không phủ lớp tối trong suốt lên mặt lớn mà tô sẵn màu đã pha (cùng phép pha 66% như lớp phủ), mặt vẫn một màu.
+   Ô sàn dưới đèn (.san.den) giữ màu ngày như vũng sáng. */
+body.nhe.dem :is(.san, .via-he, .tran, .tuong, .tuong-cuoi, .lung-ke, .tam-ke, .tu-duoi)::before { display: none; }
+body.nhe.dem { --toi: rgb(var(--s-dem)); }
+body.nhe.dem .san:not(.den) { background: color-mix(in srgb, var(--toi) 66%, var(--s-san2)); }
+body.nhe.dem .soc.tham:not(.den) { background: color-mix(in srgb, var(--toi) 66%, var(--s-tham)); }
+body.nhe.dem .soc.tham.chi:not(.den) { background: color-mix(in srgb, var(--toi) 66%, var(--s-chi)); }
+body.nhe.dem .tran { background: color-mix(in srgb, var(--toi) 66%, var(--s-tran2)); }
+body.nhe.dem .soc.khay { background: color-mix(in srgb, var(--toi) 30%, var(--s-khay)); }
+body.nhe.dem .soc.khay.chi { background: color-mix(in srgb, var(--toi) 40%, var(--s-chi)); }
+body.nhe.dem .tuong { background: color-mix(in srgb, var(--toi) 66%, var(--s-tuong2)); }
+body.nhe.dem .tuong-cuoi { background: color-mix(in srgb, var(--toi) 66%, var(--s-cuoi2)); }
+body.nhe.dem .tu-duoi { background: color-mix(in srgb, var(--toi) 66%, var(--s-noi2)); }
+body.nhe.dem .tam-ke { background: color-mix(in srgb, var(--toi) 66%, var(--s-tam2)); }
+body.nhe.dem .lung-ke { background: color-mix(in srgb, var(--toi) 66%, var(--s-lung2)); }
+body.nhe.dem .via-he { background: color-mix(in srgb, var(--toi) 66%, #3b3440); }
+:root[data-theme="rose"] body.nhe.dem .via-he { background: color-mix(in srgb, var(--toi) 66%, #c6babd); }
+body.nhe :is(.bien-ke, .bien-treo, .bien-may, .nut-them) { box-shadow: inset 0 0 0 2px var(--s-bien-vien); }
+/* bóng chữ tên tiệm mờ 8px: điện thoại vẽ thành ô chữ nhật xám sau chữ; dùng bóng gọn */
+body.nhe .dau .ten { text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 0 1px rgba(0,0,0,.5); }
