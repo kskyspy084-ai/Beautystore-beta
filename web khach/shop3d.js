@@ -91,6 +91,9 @@ for (let z = -O / 2; z > -D; z -= O) {
     dat(tao('soc ' + cls + (i % 3 === 1 ? ' den' : '')), 0, y, z, 0, rx)
   dat(tao('tuong doc'), -W, (SAN + TRAN) / 2, z, 90)
   dat(tao('tuong doc'), W, (SAN + TRAN) / 2, z, -90)
+  // chế độ nhẹ: chân tường là hai tấm một màu sát tường (tấm màu chỉ vàng cao hơn 3px lót dưới), mặt tường còn lại đặc một màu
+  if (NHE) for (const ben of [-1, 1]) for (const [cls, lui, y] of [['chan-tuong', 0.5, SAN - 22], ['chan-tuong trong', 1, SAN - 20.5]])
+    dat(tao(cls), ben * (W - lui), y, z, -ben * 90)
 }
 for (let z = O / 2; z < 900; z += O) for (const x of [-900, -300, 300, 900]) dat(tao('via-he'), x, SAN, z, 0, 90)
 dat(tao('tuong-cuoi'), 0, (SAN + TRAN) / 2, -D)
@@ -108,10 +111,13 @@ datCua(false)
 function dungKe(k) {
   const x0 = k.ben * W, huong = -k.ben * 90, vao = -k.ben // vào trong tiệm theo trục x
   dat(tao('lung-ke'), x0 + vao * 2, -40, k.z, huong)
+  // chế độ nhẹ: khung lưng kệ (viền, chỉ vàng, lòng kệ) là ba tấm một màu chồng nhau thay cho bóng đổ trong
+  if (NHE) { dat(tao('lung-chi'), x0 + vao * 2.3, -40, k.z, huong); dat(tao('lung-trong'), x0 + vao * 2.6, -40, k.z, huong) }
   dat(tao('bien-ke', k.ten), x0 + vao * 3, -330, k.z, huong)
   for (const y of [-150, -10]) { dat(tao('tam-ke'), x0 + vao * 32, y, k.z, huong, 90); dat(tao('mep-ke'), x0 + vao * 64, y + 7, k.z, huong) }
   dat(tao('tam-ke'), x0 + vao * 32, 130, k.z, huong, 90)
   dat(tao('tu-duoi'), x0 + vao * 64, 195, k.z, huong)
+  if (NHE) dat(tao('tu-chi'), x0 + vao * 64.5, 131.5, k.z, huong)   // chỉ vàng trên nóc tủ: tấm riêng, tủ đặc một màu
   k.cho = []  // 15 chỗ để hàng: 3 tầng x 5
   for (const y of [-150, -10, 130]) for (let i = 0; i < 5; i++) {
     const dz = (i - 2) * 112 * (k.ben < 0 ? -1 : 1)
@@ -146,9 +152,11 @@ for (const dx of [-110, 110]) dat(tao('day-treo hai-mat'), BAN.x + dx, -305, BAN
 const MOI = { x: -445, w: 480 }
 const keMoi = (cls, x, y, z, rx = 0) => { const e = dat(tao(cls), x, y, z, 180, rx); e.style.width = MOI.w * (e.classList.contains('x2') ? 2 : 1) + 'px'; return e }
 keMoi('lung-ke', MOI.x, -40, -2)
+if (NHE) { keMoi('lung-chi', MOI.x, -40, -2.3).style.width = MOI.w - 20 + 'px'; keMoi('lung-trong', MOI.x, -40, -2.6).style.width = MOI.w - 22 + 'px' }
 keMoi('bien-ke', MOI.x, -330, -3).textContent = 'Hàng mới về'
 for (const y of [-150, -10]) { keMoi('tam-ke', MOI.x, y, -32, 90); keMoi('mep-ke', MOI.x, y + 7, -64) }
 keMoi('tam-ke', MOI.x, 130, -32, 90); keMoi('tu-duoi', MOI.x, 195, -64)
+if (NHE) keMoi('tu-chi', MOI.x, 131.5, -64.5)
 const CHO_MOI = []
 for (const y of [-150, -10, 130]) for (let i = 0; i < 4; i++) CHO_MOI.push([MOI.x - (i - 1.5) * 112, y - 58, -34, 180])
 const DUNG_MOI = { x: MOI.x, z: -560, yaw: 180 }
@@ -452,9 +460,11 @@ let truoc = 0
 function lap(t) {
   if (innerWidth !== rongTruoc || innerHeight !== caoTruoc) coKhung()
   buoc(Math.min(0.05, truoc ? (t - truoc) / 1000 : 0.016)); truoc = t
-  // máy tính: dừng lại thì vẽ lại cả tiệm cho chữ nét. Điện thoại thì không: màn vốn nét gấp 2-3, còn vẽ lại ở độ nét cao
-  // làm vượt bộ nhớ đồ hoạ, máy vẽ thiếu từng mảng (mất thanh nút, mất chữ)
-  if (!NHE && cam.style.willChange === 'transform' && performance.now() - lucDoi > 220) cam.style.willChange = 'auto'
+  // dừng lại thì vẽ lại cả tiệm theo đúng khoảng cách đang đứng (máy tính: cho chữ nét).
+  // Điện thoại cũng phải làm: lúc còn báo will-change, trình duyệt chỉ tăng độ nét khi lại gần mà không bao giờ giảm khi đi xa,
+  // nên đứng sát màn hình quầy/bảng tin rồi quay ra lối vào thì các mặt đó vẫn giữ độ nét cao, ngốn hết bộ nhớ đồ hoạ:
+  // điện thoại vẽ thiếu (mất màn hình quầy, bảng tin chỉ còn một nửa)
+  if (cam.style.willChange === 'transform' && performance.now() - lucDoi > (NHE ? 400 : 220)) cam.style.willChange = 'auto'
   if (++demKhung % 12 === 0) hoatHinhGan()
   if (NHE && demKhung % 3 === 0) anNgoaiTam()
   requestAnimationFrame(lap)

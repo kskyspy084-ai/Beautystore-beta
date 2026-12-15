@@ -108,6 +108,8 @@ html, body { height: 100%; overflow: hidden; background: #120a1c; font-family: s
 .the { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 24px 24px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
   box-shadow: 0 -20px 50px rgba(0,0,0,.4); transform: translateY(110%); transition: transform .45s cubic-bezier(.2,.9,.3,1); display: grid; grid-template-columns: 110px 1fr; gap: 14px; max-width: 560px; margin: 0 auto; }
 .the.mo { transform: none; }
+/* đóng thì ẩn hẳn sau khi trượt xuống: bóng đổ ló lên mép màn hình làm trình duyệt vẫn vẽ (và giữ bộ nhớ cho) cả bảng */
+.the:not(.mo), .bang:not(.mo) { visibility: hidden; transition: transform .45s cubic-bezier(.2,.9,.3,1), visibility 0s .45s; }
 .the img { width: 110px; height: 110px; object-fit: contain; border-radius: 14px; background: #f7f1f2; }
 .the .hang { font: 700 11px system-ui; letter-spacing: 1px; color: #b0607f; text-transform: uppercase; }
 .the h3 { font: 700 16px/1.3 system-ui; margin: 2px 0 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1101,7 +1103,21 @@ body.nhe .tuong { background: var(--s-tuong2); }
 body.nhe .tuong-cuoi { background: var(--s-cuoi2); }
 body.nhe .mat-tien, body.nhe .tu-duoi { background: var(--s-noi2); }
 body.nhe .tam-ke { background: var(--s-tam2); }
-body.nhe .lung-ke { background: var(--s-lung2); }
+/* Lưng kệ, chân tường, nóc tủ: trình duyệt chỉ nhận ra ô một màu khi mặt vẽ ít lệnh; viền đổ bóng trong (khung lưng kệ),
+   viền trên (nóc tủ), dải chân tường làm cả mặt phải vẽ thật. Đo trên Samsung S22 ở lối vào: lưng kệ 72 MB, tường 50 MB,
+   tủ 19 MB trong trần 256 MB. Nên khung/chỉ là các tấm một màu riêng chồng sát nhau (dựng trong shop3d.js). */
+body.nhe .lung-ke { background: var(--s-lung-vien); box-shadow: none; border-radius: 0; }
+.lung-chi { width: 580px; height: 500px; background: var(--s-chi); pointer-events: none; }
+.lung-trong { width: 578px; height: 498px; background: var(--s-lung2); pointer-events: none; }
+body.nhe .tuong.doc::after { display: none; }
+.chan-tuong { width: 252px; height: 44px; background: var(--s-chi); pointer-events: none; }
+.chan-tuong.trong { height: 41px; background: var(--s-noi2); }
+body.nhe .tu-duoi { border-top: 0; box-shadow: none; }
+.tu-chi { width: 600px; height: 3px; background: var(--s-chi); pointer-events: none; }
+/* nền khung nhìn một màu, bỏ lớp tối viền màn hình (hai lớp phủ cả màn hình, mỗi lớp ~8 MB) */
+body.nhe #view { background: var(--s-tuong2); }
+body.nhe.dem #view { background: var(--s-nen-dem1); }
+body.nhe .vien-toi { display: none; }
 body.nhe .via-he { background: #3b3440; }
 :root[data-theme="rose"] body.nhe .via-he { background: #c6babd; }
 body.nhe.dem :is(.mat-ban, .quay-tren, .dao-tren)::before { background: rgba(var(--s-dem),.66); }
@@ -1120,7 +1136,13 @@ body.nhe.dem .tuong { background: color-mix(in srgb, var(--toi) 66%, var(--s-tuo
 body.nhe.dem .tuong-cuoi { background: color-mix(in srgb, var(--toi) 66%, var(--s-cuoi2)); }
 body.nhe.dem .tu-duoi { background: color-mix(in srgb, var(--toi) 66%, var(--s-noi2)); }
 body.nhe.dem .tam-ke { background: color-mix(in srgb, var(--toi) 66%, var(--s-tam2)); }
-body.nhe.dem .lung-ke { background: color-mix(in srgb, var(--toi) 66%, var(--s-lung2)); }
+body.nhe.dem .lung-ke { background: color-mix(in srgb, var(--toi) 66%, var(--s-lung-vien)); }
+body.nhe.dem .lung-chi, body.nhe.dem .tu-chi, body.nhe.dem .chan-tuong { background: color-mix(in srgb, var(--toi) 40%, var(--s-chi)); }
+body.nhe.dem .lung-trong { background: color-mix(in srgb, var(--toi) 66%, var(--s-lung2)); }
+body.nhe.dem .chan-tuong.trong { background: color-mix(in srgb, var(--toi) 66%, var(--s-noi2)); }
+/* quầng sáng đèn chùm và chữ trên bàn ban đêm: bóng mờ rộng làm lớp to ra nhiều lần (đèn chùm 32 MB) */
+body.nhe.dem .den-chum i { box-shadow: 0 0 16px 5px rgba(var(--s-sang),.7), inset 0 0 0 1px #fff; }
+body.nhe.dem .chu-ban { text-shadow: 0 0 2px #fff, 0 0 9px rgba(var(--s-sang),.95); }
 body.nhe.dem .via-he { background: color-mix(in srgb, var(--toi) 66%, #3b3440); }
 :root[data-theme="rose"] body.nhe.dem .via-he { background: color-mix(in srgb, var(--toi) 66%, #c6babd); }
 body.nhe :is(.bien-ke, .bien-treo, .bien-may, .nut-them) { box-shadow: inset 0 0 0 2px var(--s-bien-vien); }
