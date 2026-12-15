@@ -247,8 +247,13 @@ if ($KiemTra) {
   exit
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'Local\BeautyStoreGiuChromeMayTram' + $(if ($UserDataDir) { '-' + (MaTuDuongDan $UserDataDir) } else { '' }))
-if (-not $mutex.WaitOne(0)) { exit }      # đã có một bản đang chạy
+# Chỉ chạy 1 bản: lịch Windows 5 phút/lần chạy lại công cụ, bản mới thấy đã có bản đang chạy thì thoát
+$tenKhoa = 'Local\BeautyStoreGiuChromeMayTram'
+if ($UserDataDir) { $tenKhoa += '-' + (MaTuDuongDan $UserDataDir) }
+$mutex = [System.Threading.Mutex]::new($false, $tenKhoa)
+$coKhoa = $false
+try { $coKhoa = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $coKhoa = $true }   # bản trước bị tắt ngang
+if (-not $coKhoa) { exit }
 
 # ---------- Biểu tượng ở khay hệ thống ----------
 function VeBieuTuong {
