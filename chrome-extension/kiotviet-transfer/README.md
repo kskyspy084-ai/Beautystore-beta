@@ -98,3 +98,17 @@ Khi có cảnh báo:
 - Khung tiện ích trên KiotViet hiện ô đỏ, liệt kê mục bị hỏng. Nếu lỗi nằm ở phần tự kiểm tra, tiện ích **không tự chạy phiên mới** (vẫn bấm chạy tay được).
 - Trang **Xuất HĐ** của BeautyStore (mọi máy, kể cả điện thoại) hiện khung đỏ "KiotViet có thể đã đổi giao diện" kèm danh sách. Cần chạy `server/kiotviet_canh_bao_giao_dien.sql` một lần trên Supabase.
 - Gửi danh sách đó cho người phụ trách để chỉnh tiện ích. Cảnh báo tự tắt khi tự kiểm tra thấy ổn và chuyển xong một hóa đơn.
+
+## Cửa sổ máy trạm luôn chạy – mới ở bản 1.16.0
+
+Dùng cùng công cụ `cong cu/giu-chrome-may-tram` (xem `HUONG_DAN.md` trong thư mục đó): Chrome luôn chạy trên máy trạm, kể cả khi nhân viên quên mở hay lỡ đóng.
+- Trang `popup.html#tram` (khung tiện ích mở thành tab) nằm trong một cửa sổ Chrome **thu nhỏ riêng**. Tiêu đề có giờ lần cuối hỏi được tiện ích (nhịp tim), để công cụ biết tiện ích còn chạy.
+- Lỡ đóng cửa sổ đó: mỗi phút tiện ích tự mở lại (thu nhỏ, không giành màn hình). Tab mới mở trong cửa sổ này tự được chuyển sang cửa sổ khác. Có nhiều cửa sổ máy trạm thì chỉ giữ cái mới nhất.
+- Không muốn giữ nữa: trong cửa sổ máy trạm bấm **Thôi giữ cửa sổ này**.
+
+## Công tắc "Tự động chuyển sang KiotViet" – mới ở bản 1.17.0
+
+Trang **Xuất HĐ** của web quản lý có công tắc **Tự động chuyển sang KiotViet** (chỉ admin bật / tắt; lưu ở `store_settings.kiotviet_auto_transfer`, không cần chạy SQL).
+- **Tắt** (mặc định): như trước, hóa đơn chờ admin tích chọn rồi bấm **Chuyển KiotViet / Gửi máy tính xuất**.
+- **Bật**: máy trạm (tiện ích đã đăng nhập máy trạm và bật "Máy này tự xuất HĐ", hoặc trang Xuất HĐ đang tích "Máy này tự xuất HĐ") tự nhận cả hóa đơn **Chưa chuyển** vào Xuất HĐ **từ lúc bật**, không cần bấm nút. Hóa đơn có từ trước lúc bật vẫn phải tích chọn và bấm Chuyển (tránh đẩy cả loạt hóa đơn cũ).
+- Hóa đơn lỗi (thiếu mã, lệch tiền…) vẫn dừng và báo lỗi như cũ, không tự thử lại liên tục.

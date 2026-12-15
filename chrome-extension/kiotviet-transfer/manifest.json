@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BeautyStore - Hỗ trợ chuyển KiotViet",
-  "version": "1.15.0",
+  "version": "1.17.0",
   "description": "Nhận hóa đơn được chọn từ BeautyStore, điền vào KiotViet (đúng hàng, số lượng, giảm giá để tổng tiền khớp) dừng trước bước thanh toán hoặc tự thanh toán khi mọi thứ khớp (tùy chọn). Có chế độ tự xuất nền: tự lấy hóa đơn điện thoại gửi và xuất sang KiotViet kể cả khi không mở web Quản lý.",
   "permissions": [
     "storage",

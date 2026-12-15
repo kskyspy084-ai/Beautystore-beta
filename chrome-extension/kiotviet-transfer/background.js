@@ -502,6 +502,16 @@ async function stationWatch(state) {
   return `Đang xuất ngầm ${state.index + 1}/${state.orders.length} hóa đơn trên KiotViet…`
 }
 
+/** Công tắc "Tự động chuyển sang KiotViet" ở web Xuất HĐ (store_settings.kiotviet_auto_transfer = { on, since }) */
+async function stationAutoSetting() {
+  try {
+    const rows = await sApi('store_settings?select=value&key=eq.kiotviet_auto_transfer')
+    const v = rows?.[0]?.value
+    const o = typeof v === 'string' ? JSON.parse(v || '{}') : (v || {})
+    return { on: !!o.on, since: Number(o.since) || 0 }
+  } catch { return { on: false, since: 0 } }
+}
+
 let stationTicking = false
 async function stationTick(manual) {
   const { stationEnabled } = await stGet('stationEnabled')
@@ -516,8 +526,13 @@ async function stationTick(manual) {
       return
     }
     const sel = 'select=source_order_id,code,customer_name,customer_phone,payment_method,total,discount,points_used,bank_account,items,status,kiotviet_status'
-    const reqs = await sApi(`kiotviet_transfer_copies?${sel}&kiotviet_status=eq.REQUESTED&status=eq.COMPLETED&kiotviet_error=eq.&order=kiotviet_requested_at.asc&limit=20`)
-    if (!reqs || !reqs.length) { await stationNote('Đang chờ hóa đơn từ điện thoại…'); return }
+    const reqs = (await sApi(`kiotviet_transfer_copies?${sel}&kiotviet_status=eq.REQUESTED&status=eq.COMPLETED&kiotviet_error=eq.&order=kiotviet_requested_at.asc&limit=20`)) || []
+    // Web Xuất HĐ bật "Tự động chuyển sang KiotViet": nhận thêm hóa đơn "Chưa chuyển" vào Xuất HĐ từ lúc bật (không cần bấm nút)
+    const auto = await stationAutoSetting()
+    if (auto.on && auto.since && reqs.length < 20) {
+      reqs.push(...((await sApi(`kiotviet_transfer_copies?${sel}&kiotviet_status=eq.READY&status=eq.COMPLETED&kiotviet_error=eq.&copied_at=gte.${auto.since}&order=copied_at.asc&limit=${20 - reqs.length}`)) || []))
+    }
+    if (!reqs.length) { await stationNote(auto.on ? 'Tự động chuyển đang bật — đang chờ hóa đơn mới vào Xuất HĐ…' : 'Đang chờ lệnh chuyển (tự động chuyển đang tắt ở web Xuất HĐ)…'); return }
     const payload = await stationBuildPayload(reqs)
     if (!payload.length) { await stationNote('Các hóa đơn chờ đều thiếu mã vạch/SKU — đã ghi lỗi để điện thoại xem.'); return }
     await sRpc('queue_kiotviet_transfer_copies', { p_source_order_ids: payload.map((o) => o.id) })
@@ -554,7 +569,37 @@ async function ensureStationAlarm() {
   if (stationEnabled && s) chrome.alarms.create(STATION_ALARM, { periodInMinutes: 1 })
   else chrome.alarms.clear(STATION_ALARM)
 }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === STATION_ALARM) stationTick(false) })
-chrome.runtime.onStartup.addListener(() => ensureStationAlarm())
-chrome.runtime.onInstalled.addListener(() => ensureStationAlarm())
+// ---------- Cửa sổ máy trạm (popup.html#tram) ----------
+// Công cụ "Giữ Chrome máy trạm" mở trang popup.html#tram trong cửa sổ thu nhỏ riêng (trang tự đặt tramKeep = true).
+// Bị đóng mà Chrome vẫn chạy: mỗi phút tiện ích tự mở lại, thu nhỏ, không giành màn hình. Tắt bằng nút "Thôi giữ cửa sổ này".
+const TRAM_ALARM = 'tram-keep'
+const TRAM_URL = chrome.runtime.getURL('popup.html') + '#tram'
+let tramOpening = false
+async function ensureTram() {
+  const { tramKeep } = await stGet('tramKeep')
+  if (!tramKeep || tramOpening) return
+  const base = chrome.runtime.getURL('popup.html')
+  const tabs = await chrome.tabs.query({}).catch(() => [])
+  if (tabs.some((t) => (t.url || t.pendingUrl || '').startsWith(base) && (t.url || t.pendingUrl).includes('#tram'))) return
+  tramOpening = true
+  try { await chrome.windows.create({ url: TRAM_URL, state: 'minimized', focused: false }) } catch { /* Chrome đang tắt dần */ }
+  finally { setTimeout(() => { tramOpening = false }, 15000) }
+}
+async function ensureTramAlarm() {
+  const { tramKeep } = await stGet('tramKeep')
+  if (tramKeep) chrome.alarms.create(TRAM_ALARM, { periodInMinutes: 1 })
+  else chrome.alarms.clear(TRAM_ALARM)
+}
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.tramKeep) ensureTramAlarm() })
+
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === STATION_ALARM) stationTick(false)
+  if (a.name === TRAM_ALARM) ensureTram()
+})
+chrome.runtime.onStartup.addListener(() => {
+  ensureStationAlarm(); ensureTramAlarm()
+  setTimeout(() => ensureTram(), 10000)   // chờ Chrome khôi phục tab cũ (có thể đã có cửa sổ máy trạm)
+})
+chrome.runtime.onInstalled.addListener(() => { ensureStationAlarm(); ensureTramAlarm() })
 ensureStationAlarm()
+ensureTramAlarm()
