@@ -372,8 +372,14 @@ export async function openGamePage() {
 // Nhớ bộ lọc, danh sách đã tải và vị trí cuộn: xem sản phẩm xong quay lại thì ở đúng chỗ cũ
 const catState = { query: '', group: null, child: null, inStock: true, brand: null, sort: 0, saved: null, y: 0 }
 
-export function Catalog() {
+export function Catalog({ id }) {
   useStore()
+  // mở từ liên kết #/catalog/th-<thương hiệu> (vd chạm thẻ hãng trên bàn Thương hiệu trong shop 3D): lọc sẵn đúng hãng đó
+  useMemo(() => {
+    if (!id?.startsWith('th-')) return
+    let b = id.slice(3); try { b = decodeURIComponent(b) } catch { /* giữ nguyên */ }
+    Object.assign(catState, { query: '', group: null, child: null, brand: b, saved: null, y: 0 }); S.catalogGroup = null
+  }, [])
   const [query, setQuery] = useState(catState.query)
   const [term, setTerm] = useState(catState.query)
   const [group, setGroup] = useState(S.catalogGroup ?? catState.group)

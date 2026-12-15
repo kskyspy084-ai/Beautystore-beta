@@ -75,7 +75,17 @@ html, body { height: 100%; overflow: hidden; background: #120a1c; font-family: s
   background: radial-gradient(circle at 40% 35%, #fff, #f4e8ea 55%, #dcc7cb); box-shadow: inset 0 0 0 6px #c9a24a; }
 .chan-ban { width: 53px; height: 150px; background: linear-gradient(#3a1838, #1f0d22); border-top: 4px solid #c9a24a; }
 .mam { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
-.mam-quay { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+.mam-quay { position: absolute; left: 0; top: 0; transform-style: preserve-3d; animation: quay 48s linear infinite; }
+@keyframes quay { to { transform: rotateY(360deg); } }
+/* thẻ thương hiệu quanh bàn: ảnh món bán chạy nhất của hãng + tên hãng. Kích thước theo em: bản x2 (máy tính) chỉ cần gấp đôi cỡ chữ */
+.hieu { font-size: 10px; width: 10em; height: 14em; display: flex; flex-direction: column; border-radius: 1em; overflow: hidden; cursor: pointer;
+  background: var(--s-nhan2); border: .2em solid var(--s-chi); box-sizing: border-box; transform: translate(-50%,-100%); }
+.hieu.x2 { font-size: 20px; transform: scale(.5) translate(-50%,-100%); }
+.hieu img { flex: none; width: 100%; height: 9.2em; object-fit: contain; background: #fff; padding: .5em; box-sizing: border-box; }
+.hieu i { flex: none; height: 4.6em; display: grid; place-items: center; padding: 0 .2em; background: #fff; font: italic 800 2em/1.05 Georgia, 'Times New Roman', serif;
+  color: var(--s-nhan2); text-align: center; overflow: hidden; word-break: break-word; }
+.hieu b { padding: .45em .4em .1em; font: 800 1.3em/1.15 system-ui; text-align: center; color: var(--s-nhan-chu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hieu small { padding: 0 .4em; font: 600 1em/1.2 system-ui; text-align: center; color: var(--s-nhan-chu); opacity: .85; }
 .mam .sp { width: 100px; height: 132px; }
 .mam .sp img { height: 104px; }
 .bien-treo { width: 300px; height: 70px; display: grid; place-items: center; border-radius: 35px; background: linear-gradient(#3a1838, #24102a);
@@ -230,7 +240,7 @@ body.dem .vien-toi { background: radial-gradient(ellipse 85% 75% at 50% 50%, tra
 .dong-sp .gia { font: 800 14px system-ui; color: #e0357a; }
 .dong-sp .bo { border: 0; background: none; color: #b0607f; font-size: 18px; cursor: pointer; padding: 4px 8px; }
 .trong { text-align: center; color: #8a6a78; padding: 20px; font: 500 14px system-ui; }
-@media (prefers-reduced-motion: reduce) { .sp.chi, .mui-ten { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sp.chi, .mui-ten, .mam-quay { animation: none; } }
 
 /* ---------- tường cuối: logo và tên shop ở trên, giữa là màn hình Sản phẩm ---------- */
 .tuong-cuoi { align-content: start; padding-top: 26px; }
@@ -830,9 +840,9 @@ body.dem .den-chum i { box-shadow: 0 0 30px 10px rgba(255,190,225,.7), 0 0 80px 
 }
 /* Giáng sinh: tường kem ấm, nội thất xanh thông, thảm đỏ viền vàng, nhấn đỏ */
 :root[data-theme="noel"] {
-  --s-tuong1: #efe6d6; --s-tuong2: #f8f2e6; --s-tuong3: #e4d8c4;
-  --s-tran1: #e6dccb; --s-tran2: #efe7d8; --s-khay: #fbf6ec; --s-o-tran: rgba(30,80,55,.16);
-  --s-san1: #f7f1e6; --s-san2: #eadfcd; --s-ron: rgba(110,90,60,.16); --s-van: rgba(140,120,90,.12);
+  --s-tuong1: #f3e9d6; --s-tuong2: #ecdfc6; --s-tuong3: #dccbac;
+  --s-tran1: #f1eadc; --s-tran2: #fffbf3; --s-khay: #f6efe2; --s-o-tran: rgba(30,80,55,.14);
+  --s-san1: #c9a77e; --s-san2: #b8956b; --s-ron: rgba(80,50,20,.2); --s-van: rgba(255,240,210,.08);
   --s-tham: #9e1c2c; --s-tham-soc: rgba(255,220,160,.08);
   --s-noi1: #1b4635; --s-noi2: #143a2c; --s-noi-day: #0d2a20; --s-noi-chu: #f9dd95;
   --s-lung1: #1e4a38; --s-lung2: #143a2c; --s-lung-vien: #1b4635; --s-den: rgba(255,228,170,.3);
@@ -847,14 +857,16 @@ body.dem .den-chum i { box-shadow: 0 0 30px 10px rgba(255,190,225,.7), 0 0 80px 
   --s-dem: 6,18,14; --s-nen-dem1: #04100c; --s-nen-dem2: #0d2a20;
   --s-ui: rgba(13,42,32,.82); --s-ui-vien: rgba(249,221,149,.35); --s-ui-chu: #fdf5e6; --s-thanh: rgba(10,33,25,.95);
 }
-/* Giáng sinh sáng: trắng tuyết, nội thất trắng băng, nhấn đỏ, chỉ xanh thông */
+/* Giáng sinh sáng: mỗi mảng một độ sáng riêng cho lên khối (trước đây tường, trần, sàn, tủ đều trắng băng, nhìn phẳng):
+   trần trắng tuyết · tường xanh lá mạ nhạt · lưng kệ xanh lá đậm hơn (thẻ hàng trắng nổi lên) · tủ, quầy, chân tường xanh thông ·
+   sàn gỗ sồi sáng · thảm đỏ. Nhấn đỏ, chỉ vàng. */
 :root[data-theme="noel-sang"] {
-  --s-tuong1: #eef3f8; --s-tuong2: #fbfdff; --s-tuong3: #e2eaf2;
-  --s-tran1: #e8eef4; --s-tran2: #f2f6fa; --s-khay: #fff; --s-o-tran: rgba(60,90,120,.14);
-  --s-san1: #fbfdff; --s-san2: #edf2f7; --s-ron: rgba(90,120,150,.14); --s-van: rgba(120,150,180,.12);
+  --s-tuong1: #f0f5f0; --s-tuong2: #e2ece3; --s-tuong3: #cddccf;
+  --s-tran1: #eef2f4; --s-tran2: #fffefc; --s-khay: #f3f7f8; --s-o-tran: rgba(60,90,80,.12);
+  --s-san1: #e0cba9; --s-san2: #d3b996; --s-ron: rgba(110,80,45,.18); --s-van: rgba(255,255,255,.1);
   --s-tham: #c8201a; --s-tham-soc: rgba(255,255,255,.08);
-  --s-noi1: #ffffff; --s-noi2: #e6edf4; --s-noi-day: #cfdbe6; --s-noi-chu: #c8201a;
-  --s-lung1: #f6f9fc; --s-lung2: #e9f0f6; --s-lung-vien: #fff; --s-den: rgba(255,250,240,.6);
+  --s-noi1: #2f6e48; --s-noi2: #1f5434; --s-noi-day: #163d26; --s-noi-chu: #fbe7b0;
+  --s-lung1: #d6e5d8; --s-lung2: #c4d9c8; --s-lung-vien: #fff; --s-den: rgba(255,250,240,.5);
   --s-tam1: #fff; --s-tam2: #f2f6fa; --s-mep1: #fff; --s-mep2: #e2eaf2;
   --s-bien: #fff; --s-bien-chu: #1f5a32; --s-bien-vien: #c8201a;
   --s-nhan1: #e4413a; --s-nhan2: #c8201a; --s-nhan-chu: #fff;
@@ -862,7 +874,7 @@ body.dem .den-chum i { box-shadow: 0 0 30px 10px rgba(255,190,225,.7), 0 0 80px 
   --s-chi: #d9a93a; --s-chi-sang: #f5d98a;
   --s-man1: #2a6b40; --s-man2: #173f25; --s-khung: #fff;
   --s-sang: 255,170,160;
-  --s-cuoi1: #ffffff; --s-cuoi2: #e2eaf2; --s-neon: #c8201a; --s-neon-nho: #1f5a32;
+  --s-cuoi1: #f7fbf7; --s-cuoi2: #d2e2d5; --s-neon: #c8201a; --s-neon-nho: #1f5a32;
   --s-dem: 10,20,32; --s-nen-dem1: #070d16; --s-nen-dem2: #16263a;
   --s-ui: rgba(23,63,37,.8); --s-ui-vien: rgba(255,255,255,.35); --s-ui-chu: #fff; --s-thanh: rgba(18,48,30,.95);
 }
@@ -991,12 +1003,16 @@ body.dem .den-chum i { box-shadow: 0 0 30px 10px rgba(var(--s-sang),.7), 0 0 80p
 
 /* ===== trang trí lễ trong shop 3D ===== */
 /* ẩn/hiện bằng visibility (đổi display của phần tử 3D lúc đang chạy thì Chrome có khi không vẽ lại) */
-.roi-le { display: none; }
 .le-noel, .le-tet { visibility: hidden; }
 :root[data-theme^="noel"] .le-noel, :root[data-theme="tet"] .le-tet { visibility: visible; }
+/* Giáng sinh: bỏ đèn cầu thuỷ tinh hồng của ngày thường (đã có chùm quả châu đỏ) */
+:root[data-theme^="noel"] .le-thuong { visibility: hidden; }
 :root[data-theme="tet"] .le-thuong { visibility: hidden; }
-.chau-noel img { width: 40px; display: block; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
-body.dem .chau-noel img { filter: drop-shadow(0 0 8px rgba(255,120,110,.7)); }
+/* chùm quả châu: một tấm phẳng (dây + quả vẽ phẳng bên trong), xem shop3d.js */
+.chum-noel { width: 100px; transform-style: flat; }
+.chum-noel b { position: absolute; top: 0; width: 1.5px; background: #b89a52; }
+.chum-noel img { position: absolute; width: 40px; height: 46px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
+body.dem .chum-noel img { filter: drop-shadow(0 0 8px rgba(255,120,110,.7)); }
 .goc-noel img { display: block; }
 .le-noel.day-treo { background: #b89a52; width: 1.5px; }
 /* đèn lồng: thân đỏ bầu dục có gân, nắp vàng hai đầu, tua đỏ */
@@ -1007,38 +1023,25 @@ body.dem .chau-noel img { filter: drop-shadow(0 0 8px rgba(255,120,110,.7)); }
   box-shadow: 0 0 22px rgba(255,90,60,.45), inset 0 0 0 2px rgba(255,210,120,.35); }
 .long-den .tua { width: 16px; height: 34px; margin-top: 2px; background: linear-gradient(#ffcf5a 0 6px, transparent 6px), repeating-linear-gradient(90deg, #d4202a 0 2px, #a50f16 2px 3px); border-radius: 0 0 6px 6px; }
 body.dem .long-den b { background: repeating-linear-gradient(90deg, transparent 0 11px, rgba(120,10,10,.3) 11px 13px), radial-gradient(ellipse at 45% 45%, #ffd27a, #ff5a3a 40%, #c0141a 85%); box-shadow: 0 0 40px 10px rgba(255,110,60,.55), inset 0 0 0 2px rgba(255,220,140,.5); }
-/* hạt rơi: hai lớp lặp vô hạn, trượt xuống chậm */
-.roi-le { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
-:root[data-theme^="noel"] .roi-le, :root[data-theme="tet"] .roi-le { display: block; }
-.roi-le i { position: absolute; left: 0; right: 0; top: -100%; height: 200%; animation: roi-le 22s linear infinite; }
-.roi-le i + i { animation-duration: 34s; opacity: .7; }
-@keyframes roi-le { to { transform: translateY(50%); } }
-:root[data-theme^="noel"] .roi-le i { background:
-  radial-gradient(circle at 20% 10%, #fff 0 2.5px, transparent 3.5px) 0 0 / 180px 210px,
-  radial-gradient(circle at 70% 60%, rgba(255,255,255,.9) 0 2px, transparent 3px) 40px 30px / 240px 260px,
-  radial-gradient(circle at 45% 35%, rgba(255,255,255,.8) 0 3px, transparent 4px) 90px 60px / 310px 290px; }
-:root[data-theme^="noel"] .roi-le i + i { background:
-  radial-gradient(circle at 30% 50%, rgba(255,255,255,.85) 0 1.5px, transparent 2.5px) 0 0 / 130px 150px,
-  radial-gradient(circle at 80% 20%, rgba(255,255,255,.7) 0 2px, transparent 3px) 60px 0 / 200px 170px; }
-:root[data-theme="noel-sang"] .roi-le i { filter: drop-shadow(0 0 1px rgba(80,110,140,.6)); }
-:root[data-theme="tet"] .roi-le i { background:
-  radial-gradient(ellipse 5px 3.5px at 20% 10%, #ffd43b 0 70%, transparent 100%) 0 0 / 260px 300px,
-  radial-gradient(ellipse 4px 3px at 70% 60%, #ffe58a 0 70%, transparent 100%) 50px 40px / 330px 340px,
-  radial-gradient(ellipse 5px 3.5px at 45% 35%, #f7b733 0 70%, transparent 100%) 120px 80px / 420px 380px; }
-:root[data-theme="tet"] .roi-le i + i { background: radial-gradient(ellipse 4px 3px at 30% 50%, #ffcf5a 0 70%, transparent 100%) 0 0 / 300px 260px; }
+/* tuyết / hoa mai rơi thật (xem shop3d.js "rơi thật"): canvas phủ màn hình vẽ hạt đang rơi; hạt đọng vẽ vào canvas gắn trong tiệm */
+.roi-le { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
 body.xem .roi-le { opacity: .35; }
-@media (prefers-reduced-motion: reduce) { .roi-le i { animation: none; } }
+.mat-dong, .dai-dong { pointer-events: none; }
+/* điện thoại: ô sàn tuyết (canvas) tự tô màu sàn + thảm, ô sàn và thảm gốc ẩn (thắng cả ẩn/hiện theo tầm nhìn ghi thẳng vào phần tử) */
+body.le-san :is(.san, .soc.tham) { visibility: hidden !important; }
 /* Giáng sinh sáng: bàn trắng nên chữ đổi đỏ ánh vàng cho dễ đọc */
-:root[data-theme="noel-sang"] body:not(.dem) .chu-ban { color: #c8201a; text-shadow: 0 0 1px #fff, 0 0 8px rgba(255,210,120,.9), 0 0 18px rgba(255,190,90,.5); }
+:root[data-theme="noel-sang"] body:not(.dem) .chu-ban { color: #fff3d0; text-shadow: 0 0 1px #fff, 0 0 8px rgba(255,210,120,.9), 0 0 18px rgba(255,190,90,.5); }
 
-/* ===== Hồng – kem (bản gọn): nền kem · nội thất hồng phấn · nhấn hồng đậm thương hiệu · chỉ vàng mảnh. Không còn tím. ===== */
+/* ===== Hồng – kem: mỗi mảng một độ sáng riêng để không lẫn vào nhau, đi từ sáng (trên) xuống đậm (dưới):
+   trần trắng kem · tường hồng phấn · lưng kệ hồng đất (thẻ hàng trắng nổi lên) · tủ, quầy, chân tường hồng mận đậm ·
+   sàn nâu be ấm · thảm lối đi hồng. Nhấn hồng đậm thương hiệu, chỉ vàng mảnh. ===== */
 :root[data-theme="rose"] {
-  --s-tuong1: #f1e6dd; --s-tuong2: #fbf6f1; --s-tuong3: #eadcd1;
-  --s-tran1: #eee3da; --s-tran2: #f7f0ea; --s-khay: #fdf9f5; --s-o-tran: rgba(170,125,110,.13);
-  --s-san1: #fbf6f1; --s-san2: #f1e6dc; --s-ron: rgba(170,130,110,.14); --s-van: rgba(200,160,150,.12);
-  --s-tham: #ecc9cf; --s-tham-soc: rgba(255,255,255,.16);
-  --s-noi1: #f4dade; --s-noi2: #ebc6cd; --s-noi-day: #dcaab5; --s-noi-chu: #a3204f;
-  --s-lung1: #fdf5f2; --s-lung2: #f7e8e6; --s-lung-vien: #fffaf7; --s-den: rgba(255,244,238,.65);
+  --s-tuong1: #f9eae9; --s-tuong2: #f4dedf; --s-tuong3: #e8c9cc;
+  --s-tran1: #f6eee7; --s-tran2: #fffcf8; --s-khay: #f9e4e8; --s-o-tran: rgba(170,125,110,.12);
+  --s-san1: #dcc5b6; --s-san2: #cfb4a3; --s-ron: rgba(110,70,55,.16); --s-van: rgba(255,255,255,.1);
+  --s-tham: #e3a0b2; --s-tham-soc: rgba(255,255,255,.18);
+  --s-noi1: #b55a73; --s-noi2: #9b3f5a; --s-noi-day: #7c2c45; --s-noi-chu: #fff1e4;
+  --s-lung1: #f0d0d6; --s-lung2: #e8bec6; --s-lung-vien: #fffaf6; --s-den: rgba(255,244,238,.5);
   --s-tam1: #fff; --s-tam2: #faf3ee; --s-mep1: #fff; --s-mep2: #f3e7e0;
   --s-bien: #fffaf6; --s-bien-chu: #a3204f; --s-bien-vien: #e8bcc6;
   --s-nhan1: #d6527b; --s-nhan2: #b5174f; --s-nhan-chu: #fff;
@@ -1046,7 +1049,7 @@ body.xem .roi-le { opacity: .35; }
   --s-chi: #d4b27c; --s-chi-sang: #efdcb4;
   --s-man1: #8c3658; --s-man2: #561a33; --s-khung: #f6e4e7;
   --s-sang: 232,140,165;
-  --s-cuoi1: #f9ecec; --s-cuoi2: #f0d8dc; --s-neon: #b5174f; --s-neon-nho: #9a6b4e;
+  --s-cuoi1: #fbefee; --s-cuoi2: #ecccd2; --s-neon: #b5174f; --s-neon-nho: #9a6b4e;
   --s-dem: 30,12,20; --s-nen-dem1: #140810; --s-nen-dem2: #2e1420;
   --s-ui: rgba(110,32,62,.78); --s-ui-vien: rgba(255,255,255,.32); --s-ui-chu: #fff; --s-thanh: rgba(70,20,40,.94);
 }
@@ -1071,7 +1074,6 @@ body.xem .roi-le { opacity: .35; }
 body.nhe .sp, body.nhe.dem .sp, body.nhe .mam .sp { box-shadow: none; }
 body.nhe .sp.chi { box-shadow: 0 0 0 4px var(--s-nhan2); }
 body.nhe .mep-ke, body.nhe.dem .mep-ke { box-shadow: none; }
-body.nhe .roi-le i + i { display: none; }
 body.nhe .sp b { font-size: 12px; }
 /* tấm phẳng chứa các thẻ của một mặt kệ: thẻ vẽ chung vào tấm, không phải mặt 3D riêng */
 .mat-ke { width: 0; height: 0; transform-style: flat; }

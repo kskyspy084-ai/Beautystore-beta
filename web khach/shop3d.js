@@ -70,7 +70,7 @@ if (/[?&]fps\b/.test(location.search)) {
   }
   requestAnimationFrame(dem)
 }
-const X2 = NHE ? /^(dau-tuong|chu-ban)\b/ : /^(sp|bien-ke|bien-treo|bien-may|nut-them|dau-tuong|chu-ban)\b/
+const X2 = NHE ? /^(dau-tuong|chu-ban)\b/ : /^(sp|hieu|bien-ke|bien-treo|bien-may|nut-them|dau-tuong|chu-ban)\b/
 function dat(el, x, y, z, ry = 0, rx = 0, extra = '') {
   if (el.classList.contains('x2')) extra += ' scale(.5)'
   if (NHE && el.parentElement === world) { el.vt = [x, z]; KHUAT.add(el) }
@@ -126,13 +126,13 @@ function dungKe(k) {
 }
 KHU.forEach(dungKe)
 
-// bàn xoay bán chạy
+// bàn Thương hiệu: thẻ các hãng xoay vòng quanh mép bàn
 dat(tao('mat-ban'), BAN.x, 110, BAN.z, 0, 90)
 for (let k = 0; k < 24; k++) { const a = k * 15, r = BAN.r * Math.cos(Math.PI / 24) - 1
   dat(tao('chan-ban'), BAN.x + Math.sin(a * Math.PI / 180) * r, 185, BAN.z + Math.cos(a * Math.PI / 180) * r, a) }
 const mam = tao('mam'); mam.style.transform = `translate3d(${BAN.x}px,110px,${BAN.z}px)`
 const mamQuay = tao('mam-quay', '', mam)
-for (const ry of [0, 180]) dat(tao('bien-treo', '<div class="neon">BÁN CHẠY</div>'), BAN.x, -210, BAN.z, ry)
+for (const ry of [0, 180]) dat(tao('bien-treo', '<div class="neon">THƯƠNG HIỆU</div>'), BAN.x, -210, BAN.z, ry)
 for (const dx of [-110, 110]) dat(tao('day-treo hai-mat'), BAN.x + dx, -305, BAN.z)
 // chữ "MỸ PHẨM LOAN PHƯƠNG" phát sáng uốn theo chân bàn tròn (mỗi chữ cái một mặt, xếp theo cung), hai phía trước/sau
 // đặt ngoài cả mép 24 mặt chân bàn (bán kính BAN.r): chữ cắt xuyên mặt bàn thì điện thoại xếp lớp sai, mất chữ
@@ -209,13 +209,18 @@ for (const z of [-620, -1600]) for (const x of [-300, 300]) {
   for (const ry of [0, 90]) { dat(tao('den-chum hai-mat le-thuong', '<i></i>'), x, -190, z, ry) }
 }
 // ---------- trang trí lễ: dựng sẵn, CSS chỉ hiện theo giao diện đang chọn (.le-noel: Giáng sinh, .le-tet: Tết, .le-thuong: ngày thường) ----------
-// Giáng sinh: chùm quả châu thật treo dọc hai mép khay trần, cành thông phủ tuyết ở hai góc bảng tin
+// Giáng sinh: chùm quả châu thật treo dọc hai mép khay trần, cành thông phủ tuyết ở hai góc bảng tin.
+// Mỗi chùm (3 dây, 3 quả) là MỘT tấm phẳng luôn quay mặt về người xem (xem ve()). Trước đây mỗi quả là tấm riêng
+// (lúc đầu còn là hai tấm cắt chéo): trình duyệt xếp sai trước/sau giữa các tấm sát nhau, quả này cắt khuyết quả kia.
+// Gộp vào một tấm thì quả nào đè quả nào là thứ tự vẽ cố định trong tấm.
+const CHAU = []
 for (const z of [-380, -880, -1380, -1880, -2380]) for (const x of [-345, 345]) {
-  ;[[-24, 46], [0, 96], [24, 66]].forEach(([dx, dai], i) => {
-    const y = TRAN + dai + (z / 20 % 2 ? 0 : i * 6)
-    const d = dat(tao('day-treo le-noel hai-mat'), x + dx, (TRAN + y) / 2, z); d.style.height = (y - TRAN) + 'px'
-    for (const ry of [0, 90]) dat(tao('chau-noel le-noel hai-mat', '<img src="noel-chau.webp" alt="">'), x + dx, y + 30, z, ry)
-  })
+  const qua = [[-24, 46], [0, 96], [24, 66]].map(([dx, dai], i) => [dx, dai + (z / 20 % 2 ? 0 : i * 6)])
+  const H = Math.max(...qua.map(([, d]) => d)) + 60
+  const day = qua.map(([dx, d]) => `<b style="left:${49 + dx}px;height:${d}px"></b>`).join('')
+  const anh = [0, 2, 1].map((i) => `<img src="noel-cau.webp" alt="" style="left:${30 + qua[i][0]}px;top:${qua[i][1]}px">`).join('')   // quả dây dài nhất vẽ sau cùng (nằm trước)
+  const e = tao('chum-noel le-noel hai-mat', day + anh); e.style.height = H + 'px'
+  e.p = [x, TRAN + H / 2, z]; dat(e, ...e.p); CHAU.push(e)
 }
 dat(tao('goc-noel le-noel', '<img src="noel-goc.webp" alt="">'), TIN.x - 196, TIN.y - 30, TIN.z + 2, 0, 0, 'scale(.38)')
 dat(tao('goc-noel le-noel', '<img src="noel-goc-phai.webp" alt="">'), TIN.x + 196, TIN.y - 26, TIN.z + 2, 0, 0, 'scale(.62)')
@@ -225,8 +230,252 @@ for (const z of [-380, -880, -1380, -1880, -2380]) for (const x of [-300, 300]) 
   const d = dat(tao('day-treo le-tet hai-mat'), x, (TRAN + y - 60) / 2, z); d.style.height = (y - 60 - TRAN) + 'px'
   for (const ry of [0, 90]) dat(tao('long-den le-tet hai-mat', '<i class="nap"></i><b></b><i class="nap duoi"></i><i class="tua"></i>'), x, y, z, ry)
 }
-// lớp tuyết rơi / hoa mai rơi trước khung nhìn
-document.body.insertAdjacentHTML('beforeend', '<div class="roi-le" aria-hidden="true"><i></i><i></i></div>')
+// ---------- tuyết / hoa mai rơi thật ----------
+// Giáng sinh: tuyết, Tết: cánh mai. Từng hạt có vị trí thật trong tiệm, rơi chậm và lả theo gió; vẽ lên một canvas phủ màn hình,
+// chiếu đúng theo máy quay (cùng phép chiếu với CSS: perspective P, tâm màn hình). Hạt chạm mặt nào thì nằm lại đúng chỗ đó:
+// được vẽ vào "tấm hứng" là canvas gắn phẳng trong tiệm (sàn, mặt bàn Thương hiệu, mặt quầy), hoặc dải đứng trên gờ kệ trên cùng
+// và trên nóc biển treo / bảng tin (tuyết đùn thành gờ dày dần). Ngoài các hạt đang thấy, cả tiệm cũng được rắc đều như chỗ khuất
+// vẫn có tuyết rơi, nên đi tới đâu cũng thấy đọng dày dần. Mỗi khung hình chỉ cập nhật một tấm hứng (điện thoại không phải tải lại
+// cả chục ảnh lớn lên bộ nhớ đồ hoạ mỗi khung).
+const LE = (() => {
+  const PI2 = Math.PI * 2
+  const kieuLe = () => { const t = document.documentElement.dataset.theme || ''; return t.startsWith('noel') ? 'tuyet' : t === 'tet' ? 'mai' : null }
+  const itDong = matchMedia('(prefers-reduced-motion: reduce)')
+  const KD = NHE ? 0.42 : 0.6               // độ mịn tấm hứng nằm ngang (điểm ảnh canvas / đơn vị tiệm)
+  let kieu = null, mat = [], hat = [], cv = null, g = null, dpr = 1, rong = 0, cao = 0, truocT = 0, luc0 = 0, daRac = 0, vong = 0, tongS = 0
+  const mau = {}
+  const canvas = (w, h) => { const e = document.createElement('canvas'); e.width = w; e.height = h; return e }
+  function taoMau() {
+    // hạt tuyết đang rơi: chấm mềm (giao diện sáng: chấm đặc trắng xanh nhạt, trắng tinh thì lẫn vào tường trắng)
+    for (const [ten, mauHat] of [['roi', ['#fff', 'rgba(255,255,255,.9)', 'rgba(255,255,255,.35)']], ['roiSang', ['#e9f0f8', 'rgba(196,212,232,.95)', 'rgba(170,190,215,.45)']]]) {
+      const e = canvas(32, 32), x = e.getContext('2d'), r = x.createRadialGradient(16, 16, 0, 16, 16, 16)
+      r.addColorStop(0, mauHat[0]); r.addColorStop(0.5, mauHat[1]); r.addColorStop(0.8, mauHat[2]); r.addColorStop(1, 'rgba(255,255,255,0)')
+      x.fillStyle = r; x.fillRect(0, 0, 32, 32); mau[ten] = e
+    }
+    // hạt tuyết đã đọng: trắng, mép ngả xanh nhạt cho có khối
+    const d = canvas(16, 16), y = d.getContext('2d'), r2 = y.createRadialGradient(7, 7, 0, 8, 8, 8)
+    r2.addColorStop(0, 'rgba(255,255,255,1)'); r2.addColorStop(0.55, 'rgba(244,248,255,.8)'); r2.addColorStop(1, 'rgba(215,228,248,0)')
+    y.fillStyle = r2; y.fillRect(0, 0, 16, 16); mau.dong = d
+    // cánh mai: 3 sắc vàng, có gân giữa
+    mau.canh = [['#fff3b0', '#f2b200'], ['#ffe680', '#e99f00'], ['#fff0a0', '#f7c21a']].map(([a, b]) => {
+      const e = canvas(24, 14), z = e.getContext('2d'), r = z.createRadialGradient(9, 7, 1, 12, 7, 12)
+      r.addColorStop(0, a); r.addColorStop(1, b); z.fillStyle = r
+      z.beginPath(); z.moveTo(1, 7); z.bezierCurveTo(5, -1, 19, -1, 23, 6); z.bezierCurveTo(21, 14, 5, 15, 1, 7); z.fill()
+      z.strokeStyle = 'rgba(180,110,0,.35)'; z.lineWidth = 0.8; z.beginPath(); z.moveTo(3, 7); z.lineTo(19, 6.5); z.stroke(); return e
+    })
+    // bông mai nguyên (thỉnh thoảng rụng cả bông)
+    const h = canvas(44, 44), w = h.getContext('2d')
+    for (let i = 0; i < 5; i++) { w.save(); w.translate(22, 22); w.rotate(i * PI2 / 5 - Math.PI / 2); w.drawImage(mau.canh[i % 3], 1, -6, 20, 12); w.restore() }
+    w.fillStyle = '#d4561a'; w.beginPath(); w.arc(22, 22, 4, 0, PI2); w.fill()
+    w.fillStyle = '#7a3208'; for (let i = 0; i < 11; i++) { const a = i * 0.57; w.beginPath(); w.arc(22 + Math.cos(a) * 7, 22 + Math.sin(a) * 7, 1.1, 0, PI2); w.fill() }
+    mau.hoa = h
+  }
+  // ---- tấm hứng ----
+  // Tấm hứng là chính canvas đặt thẳng trong tiệm (không bọc trong khung): canvas nằm trong một khung có biến hình 3D thì trình duyệt
+  // phải dựng thêm lớp vẽ trung gian cho từng khung, điện thoại đứng yên tụt còn ~47 khung/giây.
+  function tamCanvas(cls, w, h, k) {
+    const e = canvas(Math.round(w * k), Math.round(h * k)); e.className = 'o ' + cls; e.style.width = w + 'px'; e.style.height = h + 'px'
+    world.appendChild(e); return e
+  }
+  function tamNgang(cx, y, cz, w, d, tron = false) {
+    const e = tamCanvas('mat-dong', w, d, KD), c2 = e; e.bk = Math.max(w, d) / 2 + 30
+    dat(e, cx, y, cz, 0, 90)                                   // mặt nằm: trục ngang canvas = x, trục dọc canvas = z
+    return { e, g: c2.getContext('2d'), cho: [], nhanh: false, cuoi: 0,
+      uv: (x, z) => [(x - cx + w / 2) * KD, (z - cz + d / 2) * KD] }
+  }
+  // Điện thoại: thêm một tấm trong suốt phủ cả sàn thì chip đồ hoạ phải vẽ chồng (đo được: 6 tấm sàn trong tầm nhìn tụt 60 → 50 khung/giây).
+  // Nên ở chế độ nhẹ, mỗi ô sàn chính là canvas: tự tô màu sàn + viền thảm + thảm (đọc đúng màu đang hiện của ô sàn gốc, kể cả lúc tối đèn),
+  // rồi chồng lớp tuyết đọng (giữ ở canvas riêng không gắn vào trang). Ô sàn và thảm gốc ẩn đi (body.le-san trong shop3d.css).
+  const KS = 0.6
+  function tamSan(i, cz) {
+    const w = 2 * W, d = O + 2, e = tamCanvas('mat-dong', w, d, KS); e.bk = w / 2 + 30
+    dat(e, 0, SAN, cz, 0, 90)
+    const lop = canvas(e.width, e.height), hien = e.getContext('2d')
+    const goc = [document.querySelectorAll('.san')[i], document.querySelectorAll('.soc.tham.chi')[i], document.querySelectorAll('.soc.tham:not(.chi)')[i]]
+    return { e, g: lop.getContext('2d'), cho: [], nhanh: false, cuoi: 0, ban: true,
+      uv: (x, z) => [(x + W) * KS, (z - cz + d / 2) * KS],
+      ghep() {
+        const [san, chi, tham] = goc.map((el) => el && getComputedStyle(el).backgroundColor)
+        hien.fillStyle = san || '#ccc'; hien.fillRect(0, 0, e.width, e.height)
+        if (chi) { hien.fillStyle = chi; hien.fillRect((W - 204) * KS, 0, 408 * KS, e.height) }
+        if (tham) { hien.fillStyle = tham; hien.fillRect((W - 200) * KS, 0, 400 * KS, e.height) }
+        hien.drawImage(lop, 0, 0)
+      } }
+  }
+  function tamDung(cx, yDay, cz, ry, w, H, hai = false) {
+    const k = NHE ? 1 : 1.5, e = tamCanvas('dai-dong' + (hai ? ' hai-mat' : ''), w, H, k), c2 = e; e.bk = w / 2 + 30
+    dat(e, cx, yDay - H / 2 + 1, cz, ry)                       // mép dưới phủ lên đỉnh vật 1 đơn vị
+    const ax = Math.cos(ry * Math.PI / 180), az = -Math.sin(ry * Math.PI / 180)
+    return { e, g: c2.getContext('2d'), cho: [], nhanh: false, cuoi: 0, dung: true, k, cot: new Float32Array(c2.width), cmax: (H - 2) * k,
+      uv: (x, z) => [((x - cx) * ax + (z - cz) * az + w / 2) * k, 0] }
+  }
+  // mặt hứng: cao độ y, vùng hứng (x, z), tấm vẽ; diện tích để rắc đều theo tỉ lệ
+  function hung(y, co, tam, dt) { mat.push({ y, co, tam, dt }) }
+  function dung() {
+    const SAN2 = SAN - 2   // nằm trên thảm (chế độ nhẹ thảm ở SAN - 1)
+    let iSan = 0
+    for (let z = -O / 2; z > -D; z -= O) { const t = NHE ? tamSan(iSan++, z) : tamNgang(0, SAN2, z, 2 * W, O), z0 = z
+      if (t.ghep) { t.ghep(); t.ban = false }                  // tô ngay: ô sàn gốc đã ẩn, chờ tới lượt thì sàn trống mất vài khung
+      hung(SAN, (x, zz) => Math.abs(x) <= W && Math.abs(zz - z0) <= O / 2, t, 2 * W * O) }
+    const tb = tamNgang(BAN.x, 109, BAN.z, 2 * BAN.r, 2 * BAN.r, true)
+    hung(110, (x, z) => Math.hypot(x - BAN.x, z - BAN.z) < BAN.r - 4, tb, Math.PI * BAN.r * BAN.r)
+    for (const q of [QUAY, QUAY2]) { const t = tamNgang(q.x, 99, q.z, q.w + 20, q.d)
+      hung(100, (x, z) => Math.abs(x - q.x) <= q.w / 2 + 10 && Math.abs(z - q.z) <= q.d / 2, t, (q.w + 20) * q.d) }
+    // tầng kệ trên cùng: hứng cả mặt ván, tuyết đùn lên ở gờ trước
+    for (const k of KHU) { const x0 = k.ben * W, vao = -k.ben, t = tamDung(x0 + vao * 64.6, -150, k.z, -k.ben * 90, 590, 22)
+      hung(-150, (x, z) => Math.abs(x - (x0 + vao * 32)) <= 32 && Math.abs(z - k.z) <= 300, t, 600 * 64) }
+    { const t = tamDung(MOI.x, -150, -64.6, 180, MOI.w - 10, 22); hung(-150, (x, z) => Math.abs(x - MOI.x) <= MOI.w / 2 && z >= -64 && z <= 0, t, MOI.w * 64) }
+    // nóc biển "THƯƠNG HIỆU" treo trên bàn, nóc bảng tin
+    { const t = tamDung(BAN.x, -245, BAN.z, 0, 296, 18, true); hung(-245, (x, z) => Math.abs(x - BAN.x) <= 150 && Math.abs(z - BAN.z) <= 12, t, 300 * 24) }
+    { const t = tamDung(TIN.x, -345, TIN.z - 1.5, 0, 440, 14, true); hung(-345, (x, z) => Math.abs(x - TIN.x) <= 223 && Math.abs(z - TIN.z) <= 12, t, 446 * 24) }
+    mat.sort((a, b) => a.y - b.y)                              // mặt cao (y nhỏ) đón hạt trước
+    tongS = mat.reduce((s, m) => s + m.dt, 0)
+    // tuyết đùn ở gờ: mỗi hạt đắp một gò nhỏ (rộng ~8 đơn vị), độ cao gò tính sao cho ~5 phút gờ dày ~10 đơn vị bất kể vùng hứng rộng hẹp
+    for (const m of mat) if (m.tam.dung) { const N = 600 * 300 * m.dt / tongS; m.tam.cao = 10 * m.tam.cot.length / (N * 8 * 1.77) / m.tam.k }
+  }
+  // ---- ghi hạt đọng (vẽ dồn khi tới lượt tấm đó) ----
+  function dong(m, x, z, thay) {
+    const t = m.tam; t.cho.push(x, z); if (thay) t.nhanh = true
+    if (t.cho.length > 4000) t.cho.splice(0, 2000)
+  }
+  function veTam(t) {
+    veHat(t); t.ban = false; t.ghep?.()
+  }
+  function veHat(t) {
+    const g2 = t.g, ds = t.cho; t.cho = []; t.nhanh = false; t.cuoi = performance.now()
+    if (t.dung) {
+      if (kieu === 'tuyet') {
+        const c = t.cot, n = c.length, s = 8 * t.k
+        for (let i = 0; i < ds.length; i += 2) { const u = t.uv(ds[i], ds[i + 1])[0]
+          for (let j = Math.max(0, Math.floor(u - 2.5 * s)); j < Math.min(n, u + 2.5 * s); j++) c[j] = Math.min(t.cmax, c[j] + t.cao * t.k * Math.exp(-(((j - u) / s) ** 2))) }
+        const H = g2.canvas.height; g2.clearRect(0, 0, n, H)
+        if (!c.some((v) => v > 0.3)) return
+        const r = g2.createLinearGradient(0, H - t.cmax, 0, H); r.addColorStop(0, '#fff'); r.addColorStop(1, '#d6e2f2')
+        g2.fillStyle = r; g2.beginPath(); g2.moveTo(0, H)
+        for (let j = 0; j < n; j += 3) g2.lineTo(j, H - c[j] - (c[j] > 0.5 ? Math.sin(j * 0.7) * 0.4 : 0))
+        g2.lineTo(n, H); g2.closePath(); g2.fill()
+      } else for (let i = 0; i < ds.length; i += 2) {   // cánh mai nằm dọc gờ
+        const u = t.uv(ds[i], ds[i + 1])[0], H = g2.canvas.height, L = (7 + Math.random() * 4) * t.k
+        g2.save(); g2.translate(u, H - 1.5 * t.k - Math.random() * 2 * t.k); g2.rotate((Math.random() - 0.5) * 0.7); g2.scale(1, 0.55)
+        g2.drawImage(Math.random() < 0.08 ? mau.hoa : mau.canh[(Math.random() * 3) | 0], -L / 2, -L * 0.3, L, L * 0.6); g2.restore()
+      }
+      return
+    }
+    for (let i = 0; i < ds.length; i += 2) {
+      const [u, v] = t.uv(ds[i], ds[i + 1])
+      if (kieu === 'tuyet') { const R = (3 + Math.random() * 3.5) * KD; g2.globalAlpha = 0.28 + Math.random() * 0.3; g2.drawImage(mau.dong, u - R, v - R, 2 * R, 2 * R) }
+      else { const L = (8 + Math.random() * 4) * KD, hoa = Math.random() < 0.06; g2.globalAlpha = 1; g2.save(); g2.translate(u, v); g2.rotate(Math.random() * PI2)
+        if (hoa) g2.drawImage(mau.hoa, -L * 0.9, -L * 0.9, L * 1.8, L * 1.8); else g2.drawImage(mau.canh[(Math.random() * 3) | 0], -L / 2, -L * 0.3, L, L * 0.6); g2.restore() }
+    }
+    g2.globalAlpha = 1
+  }
+  // rắc đều cả tiệm (chỗ không nhìn tới vẫn có tuyết rơi)
+  // mật độ trên sàn không đều: vạt dày vạt mỏng (nhiễu mịn ô 140 đơn vị), dồn nhiều hơn sát chân tủ hai bên
+  const NO = 140, nhieu = Array.from({ length: Math.ceil(2 * W / NO) + 2 }, () => Array.from({ length: Math.ceil(D / NO) + 2 }, Math.random))
+  function matDo(x, z) {
+    const u = (x + W) / NO, v = -z / NO, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j
+    const a = nhieu[i][j] + (nhieu[i + 1][j] - nhieu[i][j]) * fu, b = nhieu[i][j + 1] + (nhieu[i + 1][j + 1] - nhieu[i][j + 1]) * fu
+    const n = a + (b - a) * fv, sat = Math.max(0, (Math.abs(x) - (W - 190)) / 120)
+    return Math.min(1, 0.2 + 0.8 * n * n + sat * 0.9)
+  }
+  function racDeu(n) {
+    for (let i = 0; i < n; i++) { let r = Math.random() * tongS, m = mat[0]
+      for (const mm of mat) { if (r < mm.dt) { m = mm; break } r -= mm.dt }
+      for (let thu = 0; thu < 4; thu++) { const p = diemTrong(m); if (!p) break
+        if (m.y !== SAN || Math.random() < matDo(p[0], p[1])) { dong(m, p[0], p[1]); break } }
+    }
+    daRac += n
+  }
+  function diemTrong(m) {   // điểm ngẫu nhiên trong vùng hứng nhỏ (bàn, quầy, ván kệ, nóc biển): thử quanh tâm của tấm
+    const b = m.hop ??= hopCua(m)
+    for (let i = 0; i < 12; i++) { const x = b[0] + Math.random() * (b[1] - b[0]), z = b[2] + Math.random() * (b[3] - b[2]); if (m.co(x, z)) return [x, z] }
+    return null
+  }
+  function hopCua(m) {      // khung bao vùng hứng: dò thô một lần
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+    for (let x = -W; x <= W; x += 8) for (let z = -D; z <= 0; z += 8) if (m.co(x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z) }
+    return [x0 - 8, x1 + 8, z0 - 8, z1 + 8]
+  }
+  // ---- hạt đang rơi ----
+  const XA = NHE ? 1300 : 1800
+  let nhip = NHE ? 3 : 1    // vẽ dồn tấm hứng mỗi mấy khung hình (điện thoại: tải ảnh lên bộ nhớ đồ hoạ thưa hơn)
+  function datHat(p, tren) {
+    const r = c.yaw * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), T = rong / 2 / P + 0.15
+    for (let i = 0; i < 6; i++) {
+      const d = 40 + (XA - 40) * Math.sqrt(Math.random()), l = (Math.random() * 2 - 1) * (d * T + 20), zr = -d
+      const x = c.x + l * cs - zr * sn, z = c.z + l * sn + zr * cs
+      if (Math.abs(x) < W - 66 && z < -8 && z > -D + 8) { p.x = x; p.z = z; p.y = tren ? TRAN + 5 + Math.random() * 30 : TRAN + 5 + Math.random() * (SAN - TRAN - 10); p.an = false; return }
+    }
+    p.an = true
+  }
+  function taoHat() {
+    const n = kieu === 'tuyet' ? (NHE ? 150 : 300) : (NHE ? 70 : 140)
+    hat = Array.from({ length: n }, () => {
+      const p = { v: kieu === 'tuyet' ? 55 + Math.random() * 45 : 38 + Math.random() * 26, r: kieu === 'tuyet' ? 1.4 + Math.random() * 1.8 : 11 + Math.random() * 5,
+        a: 8 + Math.random() * 18, w: 0.6 + Math.random() * 1.4, ph: Math.random() * PI2, goc: Math.random() * PI2, vg: (Math.random() - 0.5) * 4, loai: (Math.random() * 3) | 0, hoa: Math.random() < 0.07 }
+      datHat(p, false); return p
+    })
+  }
+  function khung(t) {
+    if (!kieu) return
+    requestAnimationFrame(khung)
+    const dt = Math.min(0.05, truocT ? (t - truocT) / 1000 : 0.016); truocT = t
+    if (!P) return
+    const w = innerWidth, h = innerHeight
+    if (w !== rong || h !== cao) { rong = w; cao = h; dpr = Math.min(NHE ? 1.5 : 2, devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+    const r = c.yaw * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), T = w / 2 / P + 0.12
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height)
+    const sang = document.documentElement.dataset.theme === 'noel-sang', anh = sang ? mau.roiSang : mau.roi
+    const gio = Math.sin(t / 7000) * 10
+    for (const p of hat) {
+      if (p.an) { datHat(p, false); continue }
+      const y0 = p.y; p.y += p.v * dt; p.ph += p.w * dt
+      p.x += (Math.sin(p.ph) * p.a + gio) * dt; p.z += Math.cos(p.ph * 0.8) * p.a * 0.6 * dt; p.goc += p.vg * dt
+      for (const m of mat) if (m.y > y0 && m.y <= p.y && m.co(p.x, p.z)) { dong(m, p.x, p.z, true); datHat(p, true); break }
+      if (p.y >= SAN) { datHat(p, true); continue }
+      const dx = p.x - c.x, dz = p.z - c.z, xr = dx * cs + dz * sn, sau = dx * sn - dz * cs
+      if (sau < 18 || Math.abs(xr) > sau * T + 40 || sau > XA + 100) { datHat(p, false); continue }
+      const f = P / sau, sx = (w / 2 + xr * f) * dpr, sy = (h / 2 + p.y * f) * dpr
+      const mo = Math.min(1, 1.25 - sau / XA)
+      if (kieu === 'tuyet') { const s = Math.max(1.2, p.r * 2 * f * dpr); g.globalAlpha = mo; g.drawImage(anh, sx - s / 2, sy - s / 2, s, s) }
+      else {
+        const s = p.r * f * dpr / 24, cl = Math.cos(p.ph * 1.7), lat = Math.sign(cl) * Math.max(0.35, Math.abs(cl))   // cánh lật lượn khi rơi
+        g.globalAlpha = mo; g.setTransform(Math.cos(p.goc) * s, Math.sin(p.goc) * s, -Math.sin(p.goc) * s * lat, Math.cos(p.goc) * s * lat, sx, sy)
+        if (p.hoa) g.drawImage(mau.hoa, -22, -22); else g.drawImage(mau.canh[p.loai], -12, -7)
+        g.setTransform(1, 0, 0, 1, 0, 0)
+      }
+    }
+    g.globalAlpha = 1
+    // rắc đều: lúc đầu dày cho thấy ngay lớp mỏng, sau đó đều đều; đủ dày thì thôi (chỉ còn hạt đang thấy)
+    const giay = (t - luc0) / 1000, MUC = kieu === 'tuyet' ? 1 : 0.4
+    if (daRac < (kieu === 'tuyet' ? 420000 : 70000)) racDeu(Math.round((giay < 15 ? 2500 : 600) * MUC * dt))
+    // mỗi khung vẽ dồn cho một tấm (máy tính: hai): ưu tiên tấm vừa có hạt rơi trúng trước mắt, rồi tấm lâu chưa vẽ
+    if (++vong % nhip === 0) for (let lan = NHE ? 1 : 2; lan > 0; lan--) {
+      let chon = null
+      for (const m of mat) { const tt = m.tam; if (!tt.cho.length && !tt.ban) continue
+        if (!chon || (tt.nhanh && !chon.nhanh) || (tt.nhanh === chon.nhanh && tt.cuoi < chon.cuoi)) chon = tt }
+      if (!chon) break
+      veTam(chon)
+    }
+  }
+  function doi() {
+    const k = itDong.matches ? null : kieuLe()
+    if (k === kieu) return
+    for (const m of mat) m.tam.e.remove()
+    mat = []; hat = []; cv?.remove(); cv = null; kieu = k
+    document.body.classList.toggle('le-san', !!k && NHE)
+    if (!k) return
+    if (!mau.dong) taoMau()
+    cv = document.createElement('canvas'); cv.className = 'roi-le'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv); g = cv.getContext('2d')
+    rong = cao = 0; truocT = 0; luc0 = performance.now(); daRac = 0
+    dung(); taoHat(); requestAnimationFrame(khung)
+  }
+  new MutationObserver(() => { doi(); for (const m of mat) if (m.tam.ghep) m.tam.ban = true }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  new MutationObserver(() => { for (const m of mat) if (m.tam.ghep) m.tam.ban = true }).observe(document.body, { attributes: true, attributeFilter: ['class'] })   // tối/sáng đèn: tô lại màu sàn
+  itDong.addEventListener?.('change', doi)
+  setTimeout(doi)
+  return { racDeu: (n) => racDeu(n), get mat() { return mat }, set nhip(v) { nhip = v }, get hat() { return hat } }
+})()
 // ---------- đèn rọi trần ----------
 // chóa đèn gắn trần; luồng sáng là tấm mờ hình thang (chỉ hiện buổi tối), đặt chéo từ chóa xuống chỗ bày hàng
 function chao(x, z) { dat(tao('den-tran'), x, TRAN + 1, z, 0, -90) }
@@ -302,7 +551,7 @@ async function lamNho(url) {
   return URL.createObjectURL(blob)
 }
 function napAnh(img, url) { if (img && url) anhNho(url).then((u) => { img.src = u }) }
-const GOC_BAN = [-54, -18, 18, 54, 126, 162, 198, 234], R_BAN = 160   // chỗ đặt thẻ hàng trên bàn bán chạy: góc quanh tâm bàn, bán kính
+const R_BAN = 172   // bán kính vòng thẻ thương hiệu trên bàn (mép bàn 190); vòng xoay bằng hoạt hình CSS (.mam-quay)
 const COT = 'id,name,variant,brand,origin,unit,sale_price,deal_price,deal_id,deal_remaining,stock_hint,image_url,category_id,category_parent_id'
 const CO_ANH = 'in_stock=eq.true&image_url=not.is.null&image_url=neq.'
 // Thẻ cùng một tầng kệ gộp vào một tấm phẳng (transform-style: flat): trình duyệt chỉ phải sắp xếp 1 mặt 3D thay vì 4-5
@@ -351,11 +600,22 @@ KHU.forEach((k) => {
 const KE_MOI = { cho: CHO_MOI, moi: true, off: 0, loc: 'order=created_at.desc' }
 nutThem(KE_MOI, MOI.x, 168, -66, 180)
 bayKe(KE_MOI)
-get(`v_catalog?select=${COT}&in_stock=eq.true&image_url=not.is.null&image_url=neq.&order=sold_count.desc.nullslast&limit=8`).then((ds) => {
-  // thẻ hàng phẳng đứng yên quanh mép bàn: 4 món quay ra lối vào, 4 món quay về phía quầy (bàn không quay, không hộp 3D)
-  ;(Array.isArray(ds) ? ds : []).slice(0, GOC_BAN.length).forEach((p, i) => {
-    const cho = tao('hop', '', mamQuay); cho.style.transform = `rotateY(${GOC_BAN[i]}deg) translateZ(${R_BAN}px)`
-    const e = theSP(p, cho); e.goc = GOC_BAN[i]; e.style.transform = `${e.classList.contains('x2') ? 'scale(.5) ' : ''}translate(-50%,-100%)` })
+// Thương hiệu: 10 hãng nhiều hàng nhất; mỗi thẻ là ảnh thật món bán chạy nhất của hãng + tên hãng (shop chưa có logo hãng).
+// Thẻ quay mặt ra ngoài quanh mép bàn, cả vòng xoay chậm (xem lap); chạm thẻ mở trang Sản phẩm lọc sẵn hãng đó.
+get('v_brands?select=brand,product_count&order=product_count.desc&limit=20').then(async (ds) => {
+  const hang = (Array.isArray(ds) ? ds : []).filter((b) => b.brand && b.brand !== 'Khác').slice(0, 10)
+  if (!hang.length) return
+  const ds2 = await get(`v_catalog?select=brand,image_url&${CO_ANH}&brand=in.(${hang.map((b) => encodeURIComponent('"' + b.brand.replace(/"/g, '') + '"')).join(',')})&order=sold_count.desc.nullslast&limit=500`)
+  const anh = {}; for (const p of Array.isArray(ds2) ? ds2 : []) anh[p.brand] ??= p.image_url
+  hang.forEach((b, i) => {
+    const goc = i * 360 / hang.length
+    const cho = tao('hop', '', mamQuay); cho.style.transform = `rotateY(${goc}deg) translateZ(${R_BAN}px)`
+    const e = tao('hieu cham', `<img alt=""><b></b><small>${b.product_count} sản phẩm</small>`, cho)
+    e.querySelector('b').textContent = b.brand
+    if (anh[b.brand]) napAnh(e.querySelector('img'), anh[b.brand])
+    else { const i = document.createElement('i'); i.textContent = b.brand; e.querySelector('img').replaceWith(i) }   // hãng chưa có món nào có ảnh: tên hãng thay ảnh
+    e.goc = goc; e.dataset.act = 'hieu:' + b.brand
+  })
 })
 
 // ---------- máy quay ----------
@@ -428,10 +688,11 @@ function ve() {
   tfCam = tf; lucDoi = performance.now()
   if (cam.style.willChange !== 'transform') cam.style.willChange = 'transform'
   cam.style.transform = tf
+  if (document.documentElement.dataset.theme?.startsWith('noel')) for (const e of CHAU) dat(e, e.p[0], e.p[1], e.p[2], -c.yaw)   // quả châu quay mặt theo người xem
   if (!sx) { sx = mapEl.clientWidth / (2 * W); sz = (mapEl.clientHeight - 16) / D }
   toi.style.transform = `translate(${((c.x + W) * sx).toFixed(1)}px,${(8 + Math.min(D, -c.z) * sz).toFixed(1)}px) rotate(${c.yaw.toFixed(1)}deg)`
 }
-// Bàn xoay và chữ chạy trên bảng tin: có hoạt hình trong không gian 3D thì mỗi khung hình trình duyệt phải sắp xếp lại cả tiệm
+// Vòng thương hiệu xoay và chữ chạy trên bảng tin: có hoạt hình trong không gian 3D thì mỗi khung hình trình duyệt phải sắp xếp lại cả tiệm
 // (điện thoại đứng yên cũng chỉ còn ~55 khung/giây). Chỉ cho chạy khi đứng gần và đang nhìn về phía nó.
 let demKhung = 0
 // Chế độ nhẹ: ẩn vật nằm sau lưng hoặc ngoài hai mép khung nhìn (chừa rộng ~18° mỗi bên cho lúc quay nhanh).
@@ -455,6 +716,7 @@ function hoatHinhGan() {
   const thay = (x, z, xa) => { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); return d < xa && (d < 260 || (dx * fx + dz * fz) / d > 0.35) }
   const dat1 = (el, on) => { const v = on ? 'running' : 'paused'; if (el && el.style.animationPlayState !== v) el.style.animationPlayState = v }
   dat1($('bt-dai'), thay(TIN.x, TIN.z, 1500))
+  dat1(mamQuay, thay(BAN.x, BAN.z, 1400))
 }
 let truoc = 0
 function lap(t) {
@@ -522,13 +784,15 @@ view.addEventListener('pointerup', (e) => {
   // tự chọn món: trong các món có khung chứa điểm chạm và nằm trước mặt, lấy món gần mắt nhất
   const r = c.yaw * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r)
   let tot = null, gan = Infinity
+  const tq = getComputedStyle(mamQuay).transform, mq = tq && tq !== 'none' ? new DOMMatrix(tq) : new DOMMatrix()
+  const gocQuay = Math.atan2(mq.m31, mq.m11) * 180 / Math.PI   // vòng thương hiệu đang xoay tới góc nào
   for (const el of document.querySelectorAll('.sp, .cham')) {
     if (el.an || el.parentElement.an) continue   // đang ẩn vì ngoài tầm nhìn
     const b = el.getBoundingClientRect()
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) continue
     if (b.width > innerWidth * 1.5 || b.height > innerHeight * 1.5) continue   // mặt phẳng nghiêng sát mắt: khung tính ra méo khổng lồ
     let [x, z] = (el.dataset.xz || `${BAN.x},${BAN.z}`).split(',').map(Number)
-    if (el.goc != null) { const t = el.goc * Math.PI / 180; x = BAN.x + Math.sin(t) * R_BAN; z = BAN.z + Math.cos(t) * R_BAN }   // thẻ trên bàn bán chạy
+    if (el.goc != null) { const t = (el.goc + gocQuay) * Math.PI / 180; x = BAN.x + Math.sin(t) * R_BAN; z = BAN.z + Math.cos(t) * R_BAN }   // thẻ trên vòng thương hiệu (đang xoay)
     const dx = x - c.x, dz = z - c.z, d = dx * fx + dz * fz
     const ngang = dx * Math.cos(r) + dz * Math.sin(r)
     if (Math.abs(ngang) > d * 1.3) continue                                       // nằm lệch hẳn sang bên, ngoài tầm nhìn
@@ -536,6 +800,7 @@ view.addEventListener('pointerup', (e) => {
   }
   if (tot?.dataset.act?.startsWith('them:')) doiHang(tot.ke)
   else if (tot?.dataset.act?.startsWith('khu:')) moTrang(tot.dataset.act.slice(4))
+  else if (tot?.dataset.act?.startsWith('hieu:')) di('#/catalog/th-' + encodeURIComponent(tot.dataset.act.slice(5)))
   else if (tot && !document.body.classList.contains('xem')) moThe(SP.get(tot.dataset.id), tot)   // đang xem màn hình: không nhấc hàng bên cạnh
 })
 view.addEventListener('pointercancel', () => { keo = null; view.classList.remove('keo') })
@@ -549,7 +814,8 @@ setInterval(() => { const q = (phim.ArrowRight || phim.d ? 1 : 0) - (phim.ArrowL
 
 // ---------- nút đi tới ----------
 const DUNG_QUAY = { x: QUAY.x, z: QUAY.z + 400, yaw: 0 }
-const DIEM = [['Lối vào', { x: 0, z: -90, yaw: 0 }], ['Hàng mới về', DUNG_MOI], ['Bán chạy', { x: 0, z: BAN.z + 560, yaw: 0 }],
+// không có nút "Lối vào": nút Trang chủ ở thanh dưới đã đưa khách về lối vào
+const DIEM = [['Hàng mới về', DUNG_MOI], ['Thương hiệu', { x: 0, z: BAN.z + 560, yaw: 0 }],
   ...KHU.map((k) => [k.ten, { x: k.ben * (W - 600), z: k.z, yaw: k.ben * 90 }]), ['Thu ngân', DUNG_QUAY]]
 $('ditoi').innerHTML = '<button class="dao" data-dao>Dạo một vòng</button>' + DIEM.map(([t], i) => `<button data-i="${i}">${t}</button>`).join('')
 $('ditoi').addEventListener('click', (e) => {
@@ -569,7 +835,13 @@ const bm = document.createElement('i'); bm.className = 'ban'; bm.style.cssText =
 // Ảnh món bay từ đúng chỗ trên kệ ra giữa màn hình, xoay một vòng trong tay rồi mới hiện thẻ; đóng thẻ thì đặt lại kệ.
 let dangXem = null, nhac = null, theGoc = null
 const nen = $('nen'), toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('hien'); clearTimeout(e.h); e.h = setTimeout(() => e.classList.remove('hien'), 2200) }
-function oGiua() { const w = Math.min(200, innerWidth * 0.5); return { x: innerWidth / 2 - 43, y: innerHeight * 0.31 - 56, s: w / 86 } }
+// chỗ đặt món đang cầm: giữa khoảng trống phía trên bảng thông tin món (điện thoại màn thấp: thu nhỏ cho khỏi bị bảng che mép dưới và dòng gợi ý)
+function oGiua() {
+  const t = $('the'), bang = (t.offsetHeight || innerHeight * 0.45) + ($('t-cung').hidden ? 100 : 0)   // phần "cùng hãng" có thể hiện ra sau
+  const tren = 64, cao = Math.max(110, innerHeight - bang - tren - 44)                                 // 44: chỗ cho dòng gợi ý dưới món
+  const w = Math.min(200, innerWidth * 0.5, cao / 112 * 86)
+  return { x: innerWidth / 2 - 43, y: Math.min(innerHeight * 0.31, tren + cao / 2) - 56, s: w / 86 }
+}
 const matNhac = (p) => `<div class="mt"><img src="${p.image_url}" alt=""></div><div class="ms"><small>${p.brand || 'Loan Phương'}</small><b>${p.name}</b>`
   + `<span>${[p.origin && 'Xuất xứ: ' + p.origin, p.unit && 'Quy cách: ' + p.unit].filter(Boolean).join('<br>') || 'Hàng chính hãng tại shop'}</span><em>${vnd(p.deal_price || p.sale_price)}</em><i></i></div>`
 const tfNhac = (g, r) => `translate(${g.x}px,${g.y}px) perspective(700px) rotateY(${r}deg) scale(${g.s})`
@@ -603,7 +875,7 @@ function moThe(p, el) {
   dangXem = p; theGoc = el || null
   $('t-img').src = p.image_url; $('t-hang').textContent = p.brand || ''; $('t-ten').textContent = p.name
   $('t-gia').textContent = vnd(p.deal_price || p.sale_price); $('t-link').dataset.id = p.id
-  nen.classList.add('hien'); nhac?.remove(); nhac = null; boGoiXoay(); cungHang(p)
+  nen.classList.add('hien'); nen.luc = performance.now(); nhac?.remove(); nhac = null; boGoiXoay(); cungHang(p)
   if (el) {
     const b = el.getBoundingClientRect(), g = oGiua()
     const n = nhac = document.createElement('div'); n.className = 'nhac'; n.innerHTML = matNhac(p); document.body.appendChild(n)
@@ -648,7 +920,9 @@ function dongHet() {
   datLaiKe(); $('o-tim').blur()
 }
 document.querySelectorAll('[data-dong]').forEach((b) => b.addEventListener('click', dongHet))
-nen.addEventListener('click', dongHet)
+// Chạm trên điện thoại: món được mở lúc nhấc tay (pointerup), rồi ~50ms sau trình duyệt mới phát "click" tại đúng chỗ đó,
+// lúc này lớp nền vừa hiện đã nằm dưới ngón tay nên nhận cú click và đóng ngay, món chưa kịp lật. Bỏ qua click sát lúc mở.
+nen.addEventListener('click', () => { if (performance.now() - (nen.luc || 0) > 500) dongHet() })
 
 // ---------- giỏ: chính là giỏ giữ hàng của web (cùng khoá, cùng dạng món) ----------
 const GIO_KEY = 'bs-khach-hold'
@@ -906,5 +1180,6 @@ soGio()
 khiDoiKhung = doKhung; doKhung()
 
 window.__dan = (id) => danToi(SP.get(String(id)))
+window.__le = LE   // để thử: __le.racDeu(n) rắc nhanh n hạt
 window.__den = (x, z, yaw) => { Object.assign(c, { x, z, yaw }); yawMuc = yaw; v = vMuc = 0; dich = null; if (z < 600 && !cuaMo) { cuaMo = true; datCua(true) } ve(); if (NHE) anNgoaiTam() }  // để thử
 requestAnimationFrame(lap)

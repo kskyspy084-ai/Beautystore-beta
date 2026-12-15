@@ -968,9 +968,9 @@ ul.pdx-v { padding-left: 18px; white-space: normal; }
 @keyframes anh-kim { to { background-position: -200% 0; } }
 :root[data-theme="noel-sang"] .home-top + .noel-card, :root[data-theme="noel"] .home-top + .noel-card { margin-top: 12px; }
 
-/* tiêu đề mục: bông trạng nguyên đỏ (cắt từ ảnh) */
-:root[data-theme="noel-sang"] .sect h2::before, :root[data-theme="noel"] .sect h2::before { content: ""; display: inline-block; width: 15px; height: 22px; margin-right: 7px; vertical-align: -3px;
-  background: url("noel-chau.webp") center / contain no-repeat; }
+/* tiêu đề mục: quả châu đỏ hoa tuyết (tách nguyên quả từ ảnh cành thông) */
+:root[data-theme="noel-sang"] .sect h2::before, :root[data-theme="noel"] .sect h2::before { content: ""; display: inline-block; width: 17px; height: 20px; margin-right: 7px; vertical-align: -3px;
+  background: url("noel-cau.webp") center / contain no-repeat; }
 
 /* ô tìm kiếm viền kẹo gậy chạy chậm */
 :root[data-theme="noel-sang"] .search.fake { border: 2px solid transparent; box-shadow: 0 6px 16px -10px rgba(150,20,30,.35);
