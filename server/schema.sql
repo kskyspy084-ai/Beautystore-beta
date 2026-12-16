@@ -1023,6 +1023,7 @@ declare
   v_deal_id bigint; v_from_res boolean; v_dl public.product_deals; v_deal_updates jsonb := '[]'::jsonb; v_du jsonb;
   -- chọn lô: lô nhân viên chỉ định cho dòng; số đã lấy từ mỗi lô trong đơn (nhiều dòng cùng sản phẩm)
   v_batch_id bigint; v_taken jsonb := '{}'::jsonb; v_eff int;
+  v_wh bigint := (p->>'warehouse_id')::bigint;  -- kho đang bán (null = mọi kho)
 begin
   -- Giảm giá hóa đơn: chỉ nhân viên có quyền 'discount' (dùng điểm không tính là giảm giá)
   if coalesce((p->>'discount')::bigint, 0) > 0 and not public.has_perm('discount') and coalesce(current_setting('app.voucher_checkout', true), '') <> '1' then
@@ -1104,13 +1105,13 @@ begin
     end if;
 
     perform 1 from public.batches
-      where product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today) for update;
+      where product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today) and (v_wh is null or warehouse_id = v_wh) for update;
 
     -- Đơn vị quy đổi lớn hơn đơn vị gốc phải lấy từ một lô đủ lượng; không chia một hộp giữa nhiều lô.
     if v_factor > 1 then
       select * into v_b from public.batches b
         where product_id = v_prod.id and quantity - coalesce((v_taken->>b.id::text)::int, 0) >= v_stock_qty
-          and (expiry_date is null or expiry_date >= v_today)
+          and (expiry_date is null or expiry_date >= v_today) and (v_wh is null or warehouse_id = v_wh)
         order by (expiry_date is null), expiry_date, created_at, id limit 1 for update;
       if not found then raise exception 'Không có lô riêng đủ % % để bán % %', v_stock_qty, v_prod.unit, v_qty, v_unit.unit_name; end if;
       v_items := v_items || jsonb_build_object(
@@ -1129,7 +1130,7 @@ begin
     v_batch_id := (v_line->>'batch_id')::bigint;
     if v_batch_id is not null then
       select * into v_b from public.batches
-        where id = v_batch_id and product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today);
+        where id = v_batch_id and product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today) and (v_wh is null or warehouse_id = v_wh);
       if not found then
         raise exception 'Lô đã chọn của % không còn bán được (hết hàng hoặc hết hạn)', v_prod.name;
       end if;
@@ -1152,7 +1153,7 @@ begin
 
     -- Tự động: hạn gần nhất trước, trừ phần các dòng trước trong đơn đã lấy
     select coalesce(sum(b.quantity - coalesce((v_taken->>b.id::text)::int, 0)), 0) into v_avail from public.batches b
-      where b.product_id = v_prod.id and b.quantity > 0 and (b.expiry_date is null or b.expiry_date >= v_today);
+      where b.product_id = v_prod.id and b.quantity > 0 and (b.expiry_date is null or b.expiry_date >= v_today) and (v_wh is null or b.warehouse_id = v_wh);
     if v_avail < v_qty then
       if v_prod.track_expiry then raise exception '% chỉ còn % sản phẩm còn hạn', v_prod.name, v_avail;
       else raise exception '% chỉ còn % sản phẩm', v_prod.name, v_avail; end if;
@@ -1160,7 +1161,7 @@ begin
 
     v_rem := v_qty;
     for v_b in select * from public.batches
-               where product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today)
+               where product_id = v_prod.id and quantity > 0 and (expiry_date is null or expiry_date >= v_today) and (v_wh is null or warehouse_id = v_wh)
                order by (expiry_date is null), expiry_date, created_at, id loop
       exit when v_rem <= 0;
       v_eff := v_b.quantity - coalesce((v_taken->>v_b.id::text)::int, 0);
@@ -1366,9 +1367,9 @@ begin
   end loop;
 
   v_code := public.next_code('PN', v_now);
-  insert into public.purchase_receipts (code, supplier_id, supplier_name, user_id, user_name, total, note, created_at)
+  insert into public.purchase_receipts (code, supplier_id, supplier_name, user_id, user_name, total, note, warehouse_id, created_at)
   values (v_code, case when v_has_sup then v_sup.id end, v_sup_name, v_user.id, v_user.full_name, v_total,
-          coalesce(p->>'note', ''), v_now)
+          coalesce(p->>'note', ''), (p->>'warehouse_id')::bigint, v_now)
   returning id into v_rid;
 
   for v_line in select * from jsonb_array_elements(p->'lines') loop
@@ -1396,9 +1397,9 @@ begin
            cost_price = case when v_new > 0 then (v_old * cost_price + v_stock_qty * v_base_cost) / v_new else v_base_cost end
      where id = v_prod.id;
     insert into public.batches (product_id, lot_number, expiry_date, manufacture_date, quantity, initial_quantity,
-                                cost_price, receipt_id, receipt_code, supplier_id, supplier_name, created_at)
+                                cost_price, receipt_id, receipt_code, supplier_id, supplier_name, warehouse_id, created_at)
     values (v_prod.id, coalesce(v_line->>'lot_number', ''), v_exp, (v_line->>'manufacture_date')::bigint, v_stock_qty, v_stock_qty,
-            v_base_cost, v_rid, v_code, case when v_has_sup then v_sup.id end, v_sup_name, v_now);
+            v_base_cost, v_rid, v_code, case when v_has_sup then v_sup.id end, v_sup_name, (p->>'warehouse_id')::bigint, v_now);
   end loop;
   return v_rid;
 end $$;
@@ -5073,3 +5074,226 @@ begin
 end $$;
 revoke all on function public.orders_summary(bigint, bigint, text, text, text) from public, anon;
 grant execute on function public.orders_summary(bigint, bigint, text, text, text) to authenticated;
+
+
+-- ===== CHI NHÁNH / KHO / ĐIỀU CHUYỂN (đồng bộ từ chi_nhanh_kho.sql) =====
+-- ============================================================
+--  CHI NHÁNH • KHO HÀNG • ĐIỀU CHUYỂN KHO
+--  Chạy MỘT LẦN trong Supabase › SQL Editor. Chạy lại được (idempotent).
+--  An toàn với việc bán hiện tại: dữ liệu cũ dồn hết vào "Kho chính" /
+--  "Chi nhánh chính"; khi web chưa gửi kho/chi nhánh thì giữ nguyên như cũ.
+-- ============================================================
+
+-- 1) Bảng chi nhánh, kho, phiếu điều chuyển -------------------
+create table if not exists public.branches (
+  id bigint generated by default as identity primary key,
+  name text not null,
+  address text not null default '',
+  phone text not null default '',
+  is_default boolean not null default false,
+  active boolean not null default true,
+  created_at bigint not null default public.now_ms(),
+  updated_at bigint
+);
+create table if not exists public.warehouses (
+  id bigint generated by default as identity primary key,
+  branch_id bigint references public.branches(id),
+  name text not null,
+  code text not null default '',
+  is_default boolean not null default false,
+  active boolean not null default true,
+  created_at bigint not null default public.now_ms(),
+  updated_at bigint
+);
+create table if not exists public.stock_transfers (
+  id bigint generated by default as identity primary key,
+  code text not null unique,
+  from_warehouse_id bigint not null references public.warehouses(id),
+  to_warehouse_id bigint not null references public.warehouses(id),
+  status text not null default 'DONE',
+  note text not null default '',
+  item_count int not null default 0,
+  total_quantity int not null default 0,
+  user_id bigint not null default 0,
+  user_name text not null default '',
+  created_at bigint not null default public.now_ms(),
+  cancelled_at bigint
+);
+create table if not exists public.stock_transfer_items (
+  id bigint generated by default as identity primary key,
+  transfer_id bigint not null references public.stock_transfers(id) on delete cascade,
+  product_id bigint not null,
+  product_name text not null default '',
+  source_batch_id bigint,
+  dest_batch_id bigint,
+  lot_number text not null default '',
+  expiry_date bigint,
+  quantity int not null,
+  cost_price bigint not null default 0
+);
+
+-- 2) Hạt giống: chi nhánh chính + kho chính -------------------
+insert into public.branches (name, is_default)
+  select 'Chi nhánh chính', true where not exists (select 1 from public.branches);
+insert into public.warehouses (branch_id, name, code, is_default)
+  select (select id from public.branches order by id limit 1), 'Kho chính', 'KHO01', true
+  where not exists (select 1 from public.warehouses);
+
+-- 3) Gắn kho vào lô, chi nhánh vào đơn, kho vào phiếu nhập -----
+alter table public.batches           add column if not exists warehouse_id bigint references public.warehouses(id);
+alter table public.orders            add column if not exists branch_id    bigint references public.branches(id);
+alter table public.purchase_receipts add column if not exists warehouse_id bigint references public.warehouses(id);
+
+update public.batches           set warehouse_id = (select id from public.warehouses where is_default order by id limit 1) where warehouse_id is null;
+update public.orders            set branch_id    = (select id from public.branches  where is_default order by id limit 1) where branch_id    is null;
+update public.purchase_receipts set warehouse_id = (select id from public.warehouses where is_default order by id limit 1) where warehouse_id is null;
+
+create index if not exists idx_batches_warehouse on public.batches (warehouse_id, product_id);
+create index if not exists idx_orders_branch     on public.orders   (branch_id, created_at);
+
+-- 4) Trigger tự gán kho/chi nhánh mặc định khi không chỉ định --
+create or replace function public.default_batch_warehouse() returns trigger
+language plpgsql security definer set search_path = public as $fn$
+begin
+  if new.warehouse_id is null then
+    new.warehouse_id := (select id from public.warehouses where is_default order by id limit 1);
+  end if;
+  return new;
+end $fn$;
+drop trigger if exists trg_default_batch_warehouse on public.batches;
+create trigger trg_default_batch_warehouse before insert on public.batches
+  for each row execute function public.default_batch_warehouse();
+
+create or replace function public.default_order_branch() returns trigger
+language plpgsql security definer set search_path = public as $fn$
+begin
+  if new.branch_id is null then
+    new.branch_id := (select id from public.branches where is_default order by id limit 1);
+  end if;
+  return new;
+end $fn$;
+drop trigger if exists trg_default_order_branch on public.orders;
+create trigger trg_default_order_branch before insert on public.orders
+  for each row execute function public.default_order_branch();
+
+-- 5) RLS: đọc = thành viên; chi nhánh/kho ghi = quản trị -------
+do $rls$ declare t text;
+begin
+  foreach t in array array['branches','warehouses','stock_transfers','stock_transfer_items'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_member())', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+  foreach t in array array['branches','warehouses'] loop
+    execute format('drop policy if exists p_insert on public.%I', t);
+    execute format('create policy p_insert on public.%I for insert to authenticated with check (public.is_admin())', t);
+    execute format('drop policy if exists p_update on public.%I', t);
+    execute format('create policy p_update on public.%I for update to authenticated using (public.is_admin()) with check (public.is_admin())', t);
+  end loop;
+end $rls$;
+-- Phiếu điều chuyển: chỉ tạo qua RPC (không có policy ghi trực tiếp)
+
+-- 6) Realtime -------------------------------------------------
+do $rt$ declare t text;
+begin
+  foreach t in array array['branches','warehouses','stock_transfers'] loop
+    begin execute format('alter publication supabase_realtime add table public.%I', t);
+    exception when duplicate_object then null; end;
+  end loop;
+end $rt$;
+
+-- 7) Tồn theo từng kho (trang Sản phẩm) -----------------------
+create or replace function public.product_warehouse_stock(p_product_id bigint)
+returns table (warehouse_id bigint, warehouse_name text, qty bigint)
+language sql stable set search_path = public as $fn$
+  select w.id, w.name, coalesce(sum(b.quantity) filter (where b.quantity > 0), 0)::bigint
+  from public.warehouses w
+  left join public.batches b on b.warehouse_id = w.id and b.product_id = p_product_id
+  where w.active
+  group by w.id, w.name order by w.is_default desc, w.id
+$fn$;
+revoke all on function public.product_warehouse_stock(bigint) from public, anon;
+grant execute on function public.product_warehouse_stock(bigint) to authenticated;
+
+-- Giá trị tồn theo từng kho (trang Kho) -----------------------
+create or replace function public.warehouse_inventory_value()
+returns table (warehouse_id bigint, qty bigint, value bigint)
+language sql stable set search_path = public as $fn$
+  select b.warehouse_id, coalesce(sum(b.quantity),0)::bigint, coalesce(sum(b.quantity * b.cost_price),0)::bigint
+  from public.batches b join public.products p on p.id = b.product_id
+  where p.active and b.quantity > 0 group by b.warehouse_id
+$fn$;
+revoke all on function public.warehouse_inventory_value() from public, anon;
+grant execute on function public.warehouse_inventory_value() to authenticated;
+
+-- 8) RPC điều chuyển kho --------------------------------------
+create or replace function public.create_stock_transfer(p jsonb) returns bigint
+language plpgsql security definer set search_path = public as $fn$
+declare
+  v_user public.users; v_from bigint; v_to bigint; v_note text; v_line jsonb;
+  v_b public.batches; v_qty int; v_rem int; v_take int; v_tid bigint; v_code text;
+  v_items int := 0; v_total int := 0; v_now bigint := public.now_ms(); v_dest bigint; v_prod public.products; v_day bigint;
+begin
+  if not public.has_perm('stock') then raise exception 'Tài khoản không có quyền điều chuyển kho'; end if;
+  select * into v_user from public.users where auth_id = auth.uid() and active;
+  if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
+  v_from := (p->>'from_warehouse_id')::bigint;
+  v_to   := (p->>'to_warehouse_id')::bigint;
+  v_note := coalesce(p->>'note','');
+  if v_from is null or v_to is null then raise exception 'Thiếu kho nguồn hoặc kho đích'; end if;
+  if v_from = v_to then raise exception 'Kho nguồn và kho đích phải khác nhau'; end if;
+  if not exists (select 1 from public.warehouses where id = v_from and active) then raise exception 'Kho nguồn không hợp lệ'; end if;
+  if not exists (select 1 from public.warehouses where id = v_to and active) then raise exception 'Kho đích không hợp lệ'; end if;
+  if jsonb_array_length(coalesce(p->'lines','[]'::jsonb)) = 0 then raise exception 'Chưa chọn hàng để chuyển'; end if;
+  perform set_config('app.rpc','1',true);
+  v_day := public.day_start(v_now);
+  perform pg_advisory_xact_lock(hashtext('DC' || v_day::text));
+  select 'DC' || to_char(to_timestamp(v_now/1000.0) at time zone 'Asia/Ho_Chi_Minh','YYMMDD') || '-' || lpad((count(*)+1)::text,3,'0')
+    into v_code from public.stock_transfers where created_at between v_day and v_day + 86399999;
+  insert into public.stock_transfers (code, from_warehouse_id, to_warehouse_id, note, user_id, user_name, created_at)
+    values (v_code, v_from, v_to, v_note, v_user.id, v_user.full_name, v_now) returning id into v_tid;
+
+  for v_line in select * from jsonb_array_elements(p->'lines') loop
+    select * into v_prod from public.products where id = (v_line->>'product_id')::bigint;
+    if not found then raise exception 'Sản phẩm không tồn tại'; end if;
+    v_qty := (v_line->>'quantity')::int;
+    if v_qty is null or v_qty <= 0 then raise exception 'Số lượng chuyển không hợp lệ cho %', v_prod.name; end if;
+    if coalesce((select sum(quantity) from public.batches where product_id = v_prod.id and warehouse_id = v_from and quantity > 0), 0) < v_qty then
+      raise exception 'Kho nguồn không đủ % "%" để chuyển', v_qty, v_prod.name;
+    end if;
+    v_rem := v_qty;
+    for v_b in select * from public.batches
+               where product_id = v_prod.id and warehouse_id = v_from and quantity > 0
+               order by (expiry_date is null), expiry_date, created_at, id for update loop
+      exit when v_rem <= 0;
+      v_take := least(v_rem, v_b.quantity);
+      update public.batches set quantity = quantity - v_take, updated_at = v_now where id = v_b.id;
+      select id into v_dest from public.batches
+        where product_id = v_b.product_id and warehouse_id = v_to and lot_number = v_b.lot_number
+          and expiry_date is not distinct from v_b.expiry_date and cost_price = v_b.cost_price
+        limit 1 for update;
+      if v_dest is null then
+        insert into public.batches (product_id, lot_number, expiry_date, manufacture_date, quantity, initial_quantity,
+                                    cost_price, receipt_id, receipt_code, supplier_id, supplier_name, warehouse_id, created_at)
+        values (v_b.product_id, v_b.lot_number, v_b.expiry_date, v_b.manufacture_date, v_take, v_take,
+                v_b.cost_price, v_b.receipt_id, v_b.receipt_code, v_b.supplier_id, v_b.supplier_name, v_to, v_now)
+        returning id into v_dest;
+      else
+        update public.batches set quantity = quantity + v_take, updated_at = v_now where id = v_dest;
+      end if;
+      insert into public.stock_transfer_items (transfer_id, product_id, product_name, source_batch_id, dest_batch_id,
+                                               lot_number, expiry_date, quantity, cost_price)
+      values (v_tid, v_b.product_id, public.display_name(v_prod.name, v_prod.variant), v_b.id, v_dest,
+              v_b.lot_number, v_b.expiry_date, v_take, v_b.cost_price);
+      v_rem := v_rem - v_take;
+      v_total := v_total + v_take;
+    end loop;
+    v_items := v_items + 1;
+  end loop;
+  update public.stock_transfers set item_count = v_items, total_quantity = v_total where id = v_tid;
+  return v_tid;
+end $fn$;
+revoke all on function public.create_stock_transfer(jsonb) from public, anon;
+grant execute on function public.create_stock_transfer(jsonb) to authenticated;
+
