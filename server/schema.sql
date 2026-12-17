@@ -254,6 +254,7 @@ begin
   if not exists (select 1 from public.users where auth_id = auth.uid() and active) then
     raise exception 'Tài khoản chưa được kích hoạt hoặc không có quyền';
   end if;
+  if not public.wh_allowed((select warehouse_id from public.orders where id = p_order_id)) then raise exception 'Hóa đơn này bán ở kho khác'; end if;
   update public.orders set bank_account = nullif(p_bank, 'null'::jsonb)
     where id = p_order_id and payment_method = 'Chuyển khoản';
   if not found then raise exception 'Không tìm thấy hóa đơn chuyển khoản'; end if;
@@ -1023,7 +1024,8 @@ declare
   v_deal_id bigint; v_from_res boolean; v_dl public.product_deals; v_deal_updates jsonb := '[]'::jsonb; v_du jsonb;
   -- chọn lô: lô nhân viên chỉ định cho dòng; số đã lấy từ mỗi lô trong đơn (nhiều dòng cùng sản phẩm)
   v_batch_id bigint; v_taken jsonb := '{}'::jsonb; v_eff int;
-  v_wh bigint := (p->>'warehouse_id')::bigint;  -- kho đang bán (null = mọi kho)
+  -- kho đang bán: nhân viên luôn bán từ kho của mình; admin theo kho gửi lên (null = mọi kho)
+  v_wh bigint := case when public.is_admin() then (p->>'warehouse_id')::bigint else public.my_warehouse_id() end;
 begin
   -- Giảm giá hóa đơn: chỉ nhân viên có quyền 'discount' (dùng điểm không tính là giảm giá)
   if coalesce((p->>'discount')::bigint, 0) > 0 and not public.has_perm('discount') and coalesce(current_setting('app.voucher_checkout', true), '') <> '1' then
@@ -1034,6 +1036,7 @@ begin
   if jsonb_array_length(coalesce(p->'lines', '[]'::jsonb)) = 0 then raise exception 'Giỏ hàng đang trống'; end if;
   if v_discount < 0 then raise exception 'Giảm giá không hợp lệ'; end if;
   perform set_config('app.rpc', '1', true);
+  perform set_config('app.wh', coalesce(v_wh::text, ''), true);   -- trigger đơn hàng đọc để ghi kho/chi nhánh bán
   v_today := public.day_start(v_created);
   if v_code is not null and exists (select 1 from public.orders where code = v_code) then
     raise exception 'Mã hóa đơn % đã tồn tại', v_code;
@@ -1293,6 +1296,7 @@ begin
   perform set_config('app.rpc', '1', true);
   select * into v_o from public.orders where id = p_order_id for update;
   if not found then raise exception 'Không tìm thấy đơn hàng'; end if;
+  if not public.wh_allowed(v_o.warehouse_id) then raise exception 'Đơn này bán ở kho khác, bạn không được hủy'; end if;
   if v_o.status <> 'COMPLETED' then raise exception 'Đơn hàng đã được hủy trước đó'; end if;
   if v_o.stock_deducted then
     for v_it in select * from public.order_items where order_id = p_order_id loop
@@ -1301,9 +1305,9 @@ begin
         update public.batches set quantity = quantity + coalesce(nullif(v_it.stock_quantity, 0), v_it.quantity) where id = v_it.batch_id;
       else
         insert into public.batches (product_id, lot_number, expiry_date, quantity, initial_quantity, cost_price,
-                                    supplier_id, supplier_name)
+                                    supplier_id, supplier_name, warehouse_id)
         values (v_it.product_id, v_it.lot_number, v_it.expiry_date, v_it.quantity, v_it.quantity, v_it.unit_cost,
-                v_it.supplier_id, v_it.supplier_name);
+                v_it.supplier_id, v_it.supplier_name, v_o.warehouse_id);   -- trả hàng về đúng kho đã bán
       end if;
     end loop;
   end if;
@@ -1338,6 +1342,8 @@ begin
   if jsonb_array_length(coalesce(p->'lines', '[]'::jsonb)) = 0 then raise exception 'Phiếu nhập chưa có sản phẩm'; end if;
   perform set_config('app.rpc', '1', true);
   v_today := public.day_start(v_now);
+  -- nhân viên: luôn nhập vào kho của mình
+  if not public.is_admin() then p := jsonb_set(p, '{warehouse_id}', coalesce(to_jsonb(public.my_warehouse_id()), 'null'::jsonb)); end if;
   if (p->>'supplier_id') is not null then
     select * into v_sup from public.suppliers where id = (p->>'supplier_id')::bigint;
     v_has_sup := found;
@@ -1415,6 +1421,7 @@ begin
   if not found or not public.has_perm('receipts') then raise exception 'Tài khoản không có quyền nhập kho'; end if;
   select * into v_r from public.purchase_receipts where id = p_receipt_id for update;
   if not found then raise exception 'Không tìm thấy phiếu nhập'; end if;
+  if not public.wh_allowed(v_r.warehouse_id) then raise exception 'Phiếu nhập này thuộc kho khác'; end if;
   if not public.is_admin() and not (v_r.user_id = v_me.id and v_r.created_at >= public.day_start(public.now_ms())) then
     raise exception 'Chỉ quản trị viên được sửa / xóa phiếu này (nhân viên chỉ sửa được phiếu của mình trong ngày)';
   end if;
@@ -1494,6 +1501,7 @@ begin
   perform set_config('app.rpc', '1', true);
   select * into v_b from public.batches where id = p_batch_id for update;
   if not found then raise exception 'Không tìm thấy lô hàng'; end if;
+  if not public.wh_allowed(v_b.warehouse_id) then raise exception 'Lô này thuộc kho khác, bạn không được điều chỉnh'; end if;
   update public.batches set quantity = p_actual, initial_quantity = greatest(initial_quantity, p_actual) where id = p_batch_id;
   update public.products set stock = stock + (p_actual - v_b.quantity) where id = v_b.product_id;
 end $$;
@@ -1770,12 +1778,29 @@ returns table (total_count bigint, completed_count bigint, completed_total bigin
          or customer_phone ilike '%' || p_q || '%')
 $$;
 
-create or replace function public.sellable_stock(p_today bigint)
-returns table (product_id bigint, qty bigint, nearest_expiry bigint) language sql stable as $$
-  select product_id, sum(quantity)::bigint, min(expiry_date)
-  from public.batches where quantity > 0 and (expiry_date is null or expiry_date >= p_today)
-  group by product_id
+-- qty = tồn bán được ở kho đang bán (p_warehouse_id); other_qty = tổng tồn các kho khác;
+-- other_breakdown = [{wid, qty}] tồn từng kho khác (để màn Bán hàng hiện tên kho cụ thể)
+drop function if exists public.sellable_stock(bigint);
+drop function if exists public.sellable_stock(bigint, bigint);
+create function public.sellable_stock(p_today bigint, p_warehouse_id bigint default null)
+returns table (product_id bigint, qty bigint, nearest_expiry bigint, other_qty bigint, other_breakdown jsonb)
+language sql stable as $$
+  with b as (
+    select product_id, warehouse_id, sum(quantity) as wqty, min(expiry_date) as exp
+    from public.batches
+    where quantity > 0 and (expiry_date is null or expiry_date >= p_today)
+    group by product_id, warehouse_id
+  )
+  select b.product_id,
+    coalesce(sum(b.wqty) filter (where p_warehouse_id is null or b.warehouse_id = p_warehouse_id), 0)::bigint,
+    min(b.exp) filter (where p_warehouse_id is null or b.warehouse_id = p_warehouse_id),
+    coalesce(sum(b.wqty) filter (where p_warehouse_id is not null and b.warehouse_id is distinct from p_warehouse_id), 0)::bigint,
+    coalesce(jsonb_agg(jsonb_build_object('wid', b.warehouse_id, 'qty', b.wqty) order by b.wqty desc)
+             filter (where p_warehouse_id is not null and b.warehouse_id is distinct from p_warehouse_id and b.wqty > 0), '[]'::jsonb)
+  from b
+  group by b.product_id
 $$;
+grant execute on function public.sellable_stock(bigint, bigint) to authenticated;
 
 create or replace function public.expiring_batches(p_until bigint)
 returns table (batch_id bigint, product_id bigint, product_name text, variant text, brand text, lot_number text,
@@ -2392,6 +2417,7 @@ begin
     into v_lines from public.reservation_items i where i.reservation_id = r.id;
   v_order := public.checkout(jsonb_build_object(
     'lines', v_lines, 'customer_id', r.customer_id,
+    'warehouse_id', public.my_warehouse_id(),   -- trừ hàng và ghi đơn vào kho của người xử lý
     'payment_method', coalesce(nullif(p_payment_method, ''), 'Tiền mặt'),
     'note', 'Đơn giữ hàng ' || r.code || case when r.type = 'DELIVERY' then ' (giao hàng)' else '' end));
   update public.reservations set status = 'COMPLETED', order_id = v_order, completed_at = public.now_ms(),
@@ -2685,7 +2711,7 @@ end $$;
 create extension if not exists pgcrypto with schema extensions;
 
 -- ---------- Quản lý nhân viên (chỉ quản trị viên) ----------
--- Lưu vai trò, quyền, trạng thái, họ tên. p: {id, role, permissions[], active, full_name}
+-- Lưu vai trò, quyền, trạng thái, họ tên, KHO. p: {id, role, permissions[], active, full_name, warehouse_id}
 create or replace function public.admin_save_staff(p jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 declare u public.users; v_role text := upper(coalesce(p->>'role', 'STAFF')); v_active boolean := coalesce((p->>'active')::boolean, true); v_perms text[];
@@ -2700,7 +2726,8 @@ begin
   select coalesce(array_agg(distinct x), '{}') into v_perms
   from jsonb_array_elements_text(coalesce(p->'permissions', '[]'::jsonb)) x where x = any (public.all_permissions());
   update public.users set role = v_role, active = v_active, permissions = v_perms,
-         full_name = coalesce(nullif(trim(p->>'full_name'), ''), full_name)
+         full_name = coalesce(nullif(trim(p->>'full_name'), ''), full_name),
+         warehouse_id = case when p ? 'warehouse_id' then nullif(p->>'warehouse_id','')::bigint else warehouse_id end
   where id = u.id;
   if not exists (select 1 from public.users where role = 'ADMIN' and active and auth_id is not null) then
     raise exception 'Phải còn ít nhất một quản trị viên đang hoạt động';
@@ -4314,6 +4341,8 @@ language plpgsql security definer set search_path = public as $$
 declare v_old public.purchase_receipts; v_new bigint;
 begin
   v_old := public._receipt_check(p_receipt_id);
+  -- sửa phiếu: giữ nguyên kho của phiếu cũ (không chuyển sang kho người sửa)
+  if v_old.warehouse_id is not null then p := jsonb_set(p, '{warehouse_id}', to_jsonb(v_old.warehouse_id)); end if;
   perform public._receipt_remove(p_receipt_id);
   v_new := public.receive_goods(p);
   update public.purchase_receipts
@@ -4361,6 +4390,7 @@ begin
   if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
   select * into v_o from public.orders where id = p_order_id for update;
   if not found then raise exception 'Không tìm thấy hóa đơn'; end if;
+  if not public.wh_allowed(v_o.warehouse_id) then raise exception 'Hóa đơn này bán ở kho khác'; end if;
   if v_o.user_id <> v_me.id and not public.has_perm('debts') then raise exception 'Không có quyền ghi nợ hóa đơn này'; end if;
   if v_o.status <> 'COMPLETED' then raise exception 'Hóa đơn đã hủy'; end if;
   if v_o.customer_id is null then raise exception 'Chỉ ghi nợ được khi hóa đơn có khách hàng'; end if;
@@ -5052,9 +5082,11 @@ select public.einvoice_issue_thu();
 
 notify pgrst, 'reload schema';
 
--- ===== Tóm tắt đơn hàng cho phân trang =====
+-- ===== Tóm tắt đơn hàng cho phân trang (có lọc theo kho) =====
+drop function if exists public.orders_summary(bigint, bigint, text, text, text);
+create or replace function public.orders_summary(
   p_from bigint, p_to bigint,
-  p_search text default null, p_payment text default 'all', p_bank text default 'all')
+  p_search text default null, p_payment text default 'all', p_bank text default 'all', p_warehouse bigint default null)
 returns table(total_count bigint, completed_count bigint, completed_total bigint)
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -5070,10 +5102,12 @@ begin
            or o.customer_name ilike '%' || p_search || '%'
            or o.customer_phone ilike '%' || p_search || '%')
       and (p_payment = 'all' or o.payment_method = p_payment)
-      and (p_bank = 'all' or o.bank_account->>'number' = p_bank);
+      and (p_bank = 'all' or o.bank_account->>'number' = p_bank)
+      and (p_warehouse is null or o.warehouse_id = p_warehouse)
+      and (public.is_admin() or o.warehouse_id = public.my_warehouse_id());   -- nhân viên: chỉ đơn kho mình
 end $$;
-revoke all on function public.orders_summary(bigint, bigint, text, text, text) from public, anon;
-grant execute on function public.orders_summary(bigint, bigint, text, text, text) to authenticated;
+revoke all on function public.orders_summary(bigint, bigint, text, text, text, bigint) from public, anon;
+grant execute on function public.orders_summary(bigint, bigint, text, text, text, bigint) to authenticated;
 
 
 -- ===== CHI NHÁNH / KHO / ĐIỀU CHUYỂN (đồng bộ từ chi_nhanh_kho.sql) =====
@@ -5105,6 +5139,8 @@ create table if not exists public.warehouses (
   created_at bigint not null default public.now_ms(),
   updated_at bigint
 );
+-- Mỗi tài khoản gắn 1 kho làm việc mặc định (null = dùng kho mặc định; admin có thể tự chuyển kho)
+alter table public.users add column if not exists warehouse_id bigint references public.warehouses(id);
 create table if not exists public.stock_transfers (
   id bigint generated by default as identity primary key,
   code text not null unique,
@@ -5164,11 +5200,22 @@ drop trigger if exists trg_default_batch_warehouse on public.batches;
 create trigger trg_default_batch_warehouse before insert on public.batches
   for each row execute function public.default_batch_warehouse();
 
+-- Đơn hàng ghi kho đã bán (checkout đặt app.wh); đơn cũ dồn về kho mặc định
+alter table public.orders add column if not exists warehouse_id bigint references public.warehouses(id);
+update public.orders set warehouse_id = (select id from public.warehouses where is_default order by id limit 1)
+ where warehouse_id is null;
+create index if not exists idx_orders_warehouse on public.orders (warehouse_id, created_at);
 create or replace function public.default_order_branch() returns trigger
 language plpgsql security definer set search_path = public as $fn$
+declare v_wh bigint;
 begin
+  if new.warehouse_id is null then
+    v_wh := nullif(current_setting('app.wh', true), '')::bigint;
+    new.warehouse_id := coalesce(v_wh, (select id from public.warehouses where is_default order by id limit 1));
+  end if;
   if new.branch_id is null then
-    new.branch_id := (select id from public.branches where is_default order by id limit 1);
+    new.branch_id := coalesce((select branch_id from public.warehouses where id = new.warehouse_id),
+                              (select id from public.branches where is_default order by id limit 1));
   end if;
   return new;
 end $fn$;
@@ -5245,6 +5292,7 @@ begin
   if v_from = v_to then raise exception 'Kho nguồn và kho đích phải khác nhau'; end if;
   if not exists (select 1 from public.warehouses where id = v_from and active) then raise exception 'Kho nguồn không hợp lệ'; end if;
   if not exists (select 1 from public.warehouses where id = v_to and active) then raise exception 'Kho đích không hợp lệ'; end if;
+  if not public.wh_allowed(v_from) then raise exception 'Bạn chỉ được chuyển hàng đi từ kho của mình'; end if;
   if jsonb_array_length(coalesce(p->'lines','[]'::jsonb)) = 0 then raise exception 'Chưa chọn hàng để chuyển'; end if;
   perform set_config('app.rpc','1',true);
   v_day := public.day_start(v_now);
@@ -5297,3 +5345,334 @@ end $fn$;
 revoke all on function public.create_stock_transfer(jsonb) from public, anon;
 grant execute on function public.create_stock_transfer(jsonb) to authenticated;
 
+-- ===== Nhân viên chỉ xem đơn bán của kho mình (admin xem tất cả) =====
+-- Kho làm việc của người đang đăng nhập: kho admin gán (nếu còn hoạt động), không có thì kho mặc định
+create or replace function public.my_warehouse_id() returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select u.warehouse_id from public.users u
+      where u.auth_id = auth.uid() and u.active
+        and exists (select 1 from public.warehouses w where w.id = u.warehouse_id and w.active)),
+    (select id from public.warehouses where is_default order by id limit 1))
+$$;
+revoke all on function public.my_warehouse_id() from public, anon;
+grant execute on function public.my_warehouse_id() to authenticated;
+
+drop policy if exists p_read on public.orders;
+create policy p_read on public.orders for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or warehouse_id = (select public.my_warehouse_id())));
+drop policy if exists p_read on public.order_items;
+create policy p_read on public.order_items for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin())
+         or exists (select 1 from public.orders o where o.id = order_items.order_id)));
+
+-- ===== YÊU CẦU CHUYỂN KHO (đồng bộ từ yeu_cau_chuyen_kho.sql) =====
+create table if not exists public.stock_transfer_requests (
+  id bigint generated by default as identity primary key,
+  code text not null unique,
+  from_warehouse_id bigint not null references public.warehouses(id),  -- kho nguồn (nơi còn hàng, sẽ duyệt)
+  to_warehouse_id   bigint not null references public.warehouses(id),  -- kho đích (cửa hàng xin)
+  status text not null default 'PENDING',   -- PENDING | DONE | REJECTED | CANCELLED
+  note text not null default '',
+  reject_reason text not null default '',
+  item_count int not null default 0,
+  total_quantity int not null default 0,
+  requested_by bigint not null default 0,
+  requested_by_name text not null default '',
+  approved_by bigint,
+  approved_by_name text not null default '',
+  approved_at bigint,
+  transfer_id bigint references public.stock_transfers(id),
+  created_at bigint not null default public.now_ms(),
+  updated_at bigint
+);
+create table if not exists public.stock_transfer_request_items (
+  id bigint generated by default as identity primary key,
+  request_id bigint not null references public.stock_transfer_requests(id) on delete cascade,
+  product_id bigint not null,
+  product_name text not null default '',
+  quantity int not null
+);
+create index if not exists idx_str_from on public.stock_transfer_requests (from_warehouse_id, status);
+create index if not exists idx_str_to   on public.stock_transfer_requests (to_warehouse_id, status);
+
+-- RLS: thành viên đọc; ghi qua RPC
+do $rls$ declare t text;
+begin
+  foreach t in array array['stock_transfer_requests','stock_transfer_request_items'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists p_read on public.%I', t);
+    execute format('create policy p_read on public.%I for select to authenticated using (public.is_member())', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end $rls$;
+do $rt$ begin
+  begin alter publication supabase_realtime add table public.stock_transfer_requests; exception when duplicate_object then null; end;
+end $rt$;
+
+-- Kho làm việc của người đăng nhập + kiểm tra quyền theo kho
+create or replace function public.my_warehouse_id() returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select u.warehouse_id from public.users u
+      where u.auth_id = auth.uid() and u.active
+        and exists (select 1 from public.warehouses w where w.id = u.warehouse_id and w.active)),
+    (select id from public.warehouses where is_default order by id limit 1))
+$$;
+revoke all on function public.my_warehouse_id() from public, anon;
+grant execute on function public.my_warehouse_id() to authenticated;
+create or replace function public.wh_allowed(p_wh bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or (p_wh is not null and p_wh = public.my_warehouse_id())
+$$;
+revoke all on function public.wh_allowed(bigint) from public, anon;
+grant execute on function public.wh_allowed(bigint) to authenticated;
+
+-- Tạo yêu cầu: cửa hàng đích xin hàng từ kho nguồn (mọi thành viên đều xin được)
+create or replace function public.create_transfer_request(p jsonb) returns bigint
+language plpgsql security definer set search_path = public as $fn$
+declare
+  v_user public.users; v_from bigint; v_to bigint; v_line jsonb; v_prod public.products;
+  v_rid bigint; v_code text; v_items int := 0; v_total int := 0; v_now bigint := public.now_ms(); v_day bigint; v_qty int;
+begin
+  select * into v_user from public.users where auth_id = auth.uid() and active;
+  if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
+  v_from := (p->>'from_warehouse_id')::bigint;
+  v_to   := (p->>'to_warehouse_id')::bigint;
+  if v_from is null or v_to is null then raise exception 'Thiếu kho nguồn hoặc kho đích'; end if;
+  if v_from = v_to then raise exception 'Kho xin và kho nguồn phải khác nhau'; end if;
+  if not public.is_admin() and v_to is distinct from public.my_warehouse_id() then raise exception 'Bạn chỉ xin hàng về kho của mình'; end if;
+  if not exists (select 1 from public.warehouses where id = v_from and active) then raise exception 'Kho nguồn không hợp lệ'; end if;
+  if not exists (select 1 from public.warehouses where id = v_to and active) then raise exception 'Kho của bạn không hợp lệ'; end if;
+  if jsonb_array_length(coalesce(p->'lines','[]'::jsonb)) = 0 then raise exception 'Chưa chọn sản phẩm cần xin'; end if;
+  perform set_config('app.rpc','1',true);
+  v_day := public.day_start(v_now);
+  perform pg_advisory_xact_lock(hashtext('YC' || v_day::text));
+  select 'YC' || to_char(to_timestamp(v_now/1000.0) at time zone 'Asia/Ho_Chi_Minh','YYMMDD') || '-' || lpad((count(*)+1)::text,3,'0')
+    into v_code from public.stock_transfer_requests where created_at between v_day and v_day + 86399999;
+  insert into public.stock_transfer_requests (code, from_warehouse_id, to_warehouse_id, note, requested_by, requested_by_name, created_at)
+    values (v_code, v_from, v_to, coalesce(p->>'note',''), v_user.id, v_user.full_name, v_now) returning id into v_rid;
+  for v_line in select * from jsonb_array_elements(p->'lines') loop
+    select * into v_prod from public.products where id = (v_line->>'product_id')::bigint;
+    if not found then raise exception 'Sản phẩm không tồn tại'; end if;
+    v_qty := (v_line->>'quantity')::int;
+    if v_qty is null or v_qty <= 0 then raise exception 'Số lượng xin không hợp lệ cho %', v_prod.name; end if;
+    insert into public.stock_transfer_request_items (request_id, product_id, product_name, quantity)
+      values (v_rid, v_prod.id, public.display_name(v_prod.name, v_prod.variant), v_qty);
+    v_items := v_items + 1; v_total := v_total + v_qty;
+  end loop;
+  update public.stock_transfer_requests set item_count = v_items, total_quantity = v_total where id = v_rid;
+  return v_rid;
+end $fn$;
+revoke all on function public.create_transfer_request(jsonb) from public, anon;
+grant execute on function public.create_transfer_request(jsonb) to authenticated;
+
+-- Duyệt yêu cầu (cửa hàng nguồn, cần quyền kho): chuyển hàng thật qua create_stock_transfer
+create or replace function public.approve_transfer_request(p_id bigint) returns bigint
+language plpgsql security definer set search_path = public as $fn$
+declare v_user public.users; v_req public.stock_transfer_requests; v_lines jsonb; v_tid bigint;
+begin
+  if not public.has_perm('stock') then raise exception 'Tài khoản không có quyền duyệt chuyển kho'; end if;
+  select * into v_user from public.users where auth_id = auth.uid() and active;
+  if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
+  select * into v_req from public.stock_transfer_requests where id = p_id for update;
+  if not found then raise exception 'Không tìm thấy yêu cầu'; end if;
+  if v_req.status <> 'PENDING' then raise exception 'Yêu cầu đã được xử lý'; end if;
+  if not public.wh_allowed(v_req.from_warehouse_id) then raise exception 'Chỉ kho được xin hàng mới duyệt được yêu cầu này'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('product_id', product_id, 'quantity', quantity)), '[]'::jsonb)
+    into v_lines from public.stock_transfer_request_items where request_id = p_id;
+  -- Chuyển thật (hàm tự kiểm đủ tồn ở kho nguồn, trừ/cộng theo lô)
+  v_tid := public.create_stock_transfer(jsonb_build_object(
+    'from_warehouse_id', v_req.from_warehouse_id, 'to_warehouse_id', v_req.to_warehouse_id,
+    'note', 'Duyệt yêu cầu ' || v_req.code, 'lines', v_lines));
+  update public.stock_transfer_requests
+     set status = 'DONE', approved_by = v_user.id, approved_by_name = v_user.full_name,
+         approved_at = public.now_ms(), transfer_id = v_tid, updated_at = public.now_ms()
+   where id = p_id;
+  return v_tid;
+end $fn$;
+revoke all on function public.approve_transfer_request(bigint) from public, anon;
+grant execute on function public.approve_transfer_request(bigint) to authenticated;
+
+-- Từ chối (cửa hàng nguồn, cần quyền kho)
+create or replace function public.reject_transfer_request(p_id bigint, p_reason text) returns void
+language plpgsql security definer set search_path = public as $fn$
+declare v_user public.users;
+begin
+  if not public.has_perm('stock') then raise exception 'Tài khoản không có quyền xử lý yêu cầu'; end if;
+  select * into v_user from public.users where auth_id = auth.uid() and active;
+  if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
+  if not public.wh_allowed((select from_warehouse_id from public.stock_transfer_requests where id = p_id)) then raise exception 'Chỉ kho được xin hàng mới từ chối được yêu cầu này'; end if;
+  update public.stock_transfer_requests
+     set status = 'REJECTED', reject_reason = coalesce(p_reason,''), approved_by = v_user.id,
+         approved_by_name = v_user.full_name, approved_at = public.now_ms(), updated_at = public.now_ms()
+   where id = p_id and status = 'PENDING';
+  if not found then raise exception 'Yêu cầu đã được xử lý'; end if;
+end $fn$;
+revoke all on function public.reject_transfer_request(bigint, text) from public, anon;
+grant execute on function public.reject_transfer_request(bigint, text) to authenticated;
+
+-- Hủy yêu cầu của chính mình (khi còn chờ)
+create or replace function public.cancel_transfer_request(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $fn$
+declare v_user public.users;
+begin
+  select * into v_user from public.users where auth_id = auth.uid() and active;
+  if not found then raise exception 'Tài khoản chưa được kích hoạt'; end if;
+  update public.stock_transfer_requests set status = 'CANCELLED', updated_at = public.now_ms()
+   where id = p_id and status = 'PENDING' and (requested_by = v_user.id or public.is_admin());
+  if not found then raise exception 'Không thể hủy (yêu cầu đã xử lý hoặc không phải của bạn)'; end if;
+end $fn$;
+revoke all on function public.cancel_transfer_request(bigint) from public, anon;
+grant execute on function public.cancel_transfer_request(bigint) to authenticated;
+
+-- Tồn toàn hệ thống của một sản phẩm (xem kho nào còn bao nhiêu) — đã có product_warehouse_stock từ chi_nhanh_kho.sql
+
+-- ===== PHÂN QUYỀN THEO KHO (đồng bộ từ phan_quyen_theo_kho.sql) =====
+-- 1) Kho làm việc của người đăng nhập + kiểm tra được phép thao tác trên một kho
+create or replace function public.my_warehouse_id() returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select u.warehouse_id from public.users u
+      where u.auth_id = auth.uid() and u.active
+        and exists (select 1 from public.warehouses w where w.id = u.warehouse_id and w.active)),
+    (select id from public.warehouses where is_default order by id limit 1))
+$$;
+revoke all on function public.my_warehouse_id() from public, anon;
+grant execute on function public.my_warehouse_id() to authenticated;
+create or replace function public.wh_allowed(p_wh bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or (p_wh is not null and p_wh = public.my_warehouse_id())
+$$;
+revoke all on function public.wh_allowed(bigint) from public, anon;
+grant execute on function public.wh_allowed(bigint) to authenticated;
+
+-- 2) Kiểm kê / điều chỉnh tồn: CHỈ trong 1 kho (trước đây tính trên tổng mọi kho -> làm lệch kho khác)
+drop function if exists public.adjust_stock(bigint, int);
+create or replace function public.adjust_stock(p_product_id bigint, p_actual int, p_warehouse_id bigint default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_p public.products; v_b public.batches; v_current int; v_remove int; v_take int; v_wh bigint;
+begin
+  if not public.has_perm('stock') then raise exception 'Tài khoản không có quyền kiểm kê / điều chỉnh tồn kho'; end if;
+  if p_actual is null or p_actual < 0 then raise exception 'Số lượng không hợp lệ'; end if;
+  if not public.is_admin() and p_warehouse_id is not null and p_warehouse_id is distinct from public.my_warehouse_id() then
+    raise exception 'Bạn chỉ kiểm kê được kho của mình';
+  end if;
+  v_wh := case when public.is_admin() then coalesce(p_warehouse_id, public.my_warehouse_id()) else public.my_warehouse_id() end;
+  if v_wh is null then raise exception 'Chưa xác định được kho để kiểm kê'; end if;
+  perform set_config('app.rpc', '1', true);
+  select * into v_p from public.products where id = p_product_id for update;
+  if not found then raise exception 'Sản phẩm không tồn tại'; end if;
+  if v_p.track_expiry then raise exception 'Sản phẩm quản lý theo lô, hãy điều chỉnh từng lô'; end if;
+  select coalesce(sum(quantity), 0) into v_current from public.batches
+   where product_id = p_product_id and quantity > 0 and warehouse_id = v_wh;
+  if p_actual > v_current then
+    insert into public.batches (product_id, lot_number, quantity, initial_quantity, cost_price, warehouse_id)
+    values (p_product_id, 'KK', p_actual - v_current, p_actual - v_current, v_p.cost_price, v_wh);
+  elsif p_actual < v_current then
+    v_remove := v_current - p_actual;
+    for v_b in select * from public.batches where product_id = p_product_id and quantity > 0 and warehouse_id = v_wh
+               order by (expiry_date is null), expiry_date, created_at, id for update loop
+      exit when v_remove <= 0;
+      v_take := least(v_remove, v_b.quantity);
+      update public.batches set quantity = quantity - v_take where id = v_b.id;
+      v_remove := v_remove - v_take;
+    end loop;
+  end if;
+  -- tồn tổng = tổng mọi lô của mọi kho
+  update public.products set stock = (select coalesce(sum(quantity), 0) from public.batches where product_id = p_product_id and quantity > 0)
+   where id = p_product_id;
+end $$;
+revoke all on function public.adjust_stock(bigint, int, bigint) from public, anon;
+grant execute on function public.adjust_stock(bigint, int, bigint) to authenticated;
+
+-- 3) Hàng sắp hết hạn: nhân viên chỉ thấy lô của kho mình
+create or replace function public.expiring_batches(p_until bigint)
+returns table (batch_id bigint, product_id bigint, product_name text, variant text, brand text, lot_number text,
+               expiry_date bigint, quantity int, cost_price bigint, sale_price bigint)
+language sql stable as $$
+  select b.id, b.product_id, p.name, p.variant, p.brand, b.lot_number, b.expiry_date, b.quantity, b.cost_price, p.sale_price
+  from public.batches b join public.products p on p.id = b.product_id
+  where b.quantity > 0 and p.active and b.expiry_date is not null and b.expiry_date <= p_until
+    and (public.is_admin() or b.warehouse_id = public.my_warehouse_id())
+  order by b.expiry_date, p.name
+$$;
+
+-- 4) Xem chứng từ: nhân viên chỉ thấy của kho mình (admin thấy tất cả)
+drop policy if exists p_read on public.orders;
+create policy p_read on public.orders for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or warehouse_id = (select public.my_warehouse_id())));
+drop policy if exists p_read on public.order_items;
+create policy p_read on public.order_items for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or exists (select 1 from public.orders o where o.id = order_items.order_id)));
+drop policy if exists p_read on public.purchase_receipts;
+create policy p_read on public.purchase_receipts for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or warehouse_id = (select public.my_warehouse_id())));
+drop policy if exists p_read on public.purchase_items;
+create policy p_read on public.purchase_items for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or exists (select 1 from public.purchase_receipts r where r.id = purchase_items.receipt_id)));
+drop policy if exists p_read on public.stock_transfers;
+create policy p_read on public.stock_transfers for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin())
+         or (select public.my_warehouse_id()) in (from_warehouse_id, to_warehouse_id)));
+drop policy if exists p_read on public.stock_transfer_items;
+create policy p_read on public.stock_transfer_items for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or exists (select 1 from public.stock_transfers t where t.id = stock_transfer_items.transfer_id)));
+drop policy if exists p_read on public.stock_transfer_requests;
+create policy p_read on public.stock_transfer_requests for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin())
+         or (select public.my_warehouse_id()) in (from_warehouse_id, to_warehouse_id)));
+drop policy if exists p_read on public.stock_transfer_request_items;
+create policy p_read on public.stock_transfer_request_items for select to authenticated
+  using ((select public.is_member()) and ((select public.is_admin()) or exists (select 1 from public.stock_transfer_requests r where r.id = stock_transfer_request_items.request_id)));
+
+-- (các thao tác đã được chèn kiểm tra kho ngay trong từng hàm ở trên)
+
+-- ===== Bổ sung rà soát phân quyền theo kho (lần 2) =====
+-- Hoàn tất đơn giữ hàng: trừ hàng ở kho của người xử lý (trước đây trừ lẫn mọi kho, đơn lại ghi về kho chính)
+create or replace function public.complete_reservation(p_id bigint, p_payment_method text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare r public.reservations; v_lines jsonb; v_order bigint;
+begin
+  if not public.has_perm('reservations') then raise exception 'Tài khoản không có quyền xử lý đơn giữ hàng'; end if;
+  perform public.expire_reservations();
+  select * into r from public.reservations where id = p_id for update;
+  if not found then raise exception 'Không tìm thấy đơn giữ hàng'; end if;
+  if r.status not in ('PENDING', 'CONFIRMED') then raise exception 'Đơn % đã được xử lý hoặc hết hạn', r.code; end if;
+  select jsonb_agg(jsonb_build_object('product_id', i.product_id, 'quantity', i.quantity, 'unit_price', i.unit_price,
+                                      'deal_id', i.deal_id, 'from_reservation', true) order by i.id)
+    into v_lines from public.reservation_items i where i.reservation_id = r.id;
+  v_order := public.checkout(jsonb_build_object(
+    'lines', v_lines, 'customer_id', r.customer_id,
+    'warehouse_id', public.my_warehouse_id(),   -- trừ hàng và ghi đơn vào kho của người xử lý
+    'payment_method', coalesce(nullif(p_payment_method, ''), 'Tiền mặt'),
+    'note', 'Đơn giữ hàng ' || r.code || case when r.type = 'DELIVERY' then ' (giao hàng)' else '' end));
+  update public.reservations set status = 'COMPLETED', order_id = v_order, completed_at = public.now_ms(),
+         user_name = coalesce((select full_name from public.users where auth_id = auth.uid()), '')
+  where id = r.id;
+  return v_order;
+end $$;
+
+-- Hóa đơn điện tử: nhân viên chỉ thấy hóa đơn của đơn bán ở kho mình
+drop policy if exists p_read on public.einvoices;
+create policy p_read on public.einvoices for select to authenticated using ((select public.is_member()) and ((select public.is_admin())
+  or exists (select 1 from public.orders o where o.id = einvoices.order_id)));
+
+-- Tổng quan: hết hàng / sắp hết hàng tính theo kho đang làm việc
+drop function if exists public.dashboard_stock(int);
+create or replace function public.dashboard_stock(p_limit int default 6, p_warehouse_id bigint default null) returns json
+language sql stable set search_path = public as $fn$
+  with st as (
+    select p.id, p.name, p.variant, p.min_stock,
+           case when p_warehouse_id is null then p.stock
+                else coalesce((select sum(b.quantity) from public.batches b where b.product_id = p.id and b.warehouse_id = p_warehouse_id and b.quantity > 0), 0)::int end as stock
+    from public.products p where p.active)
+  select json_build_object(
+    'out_count', (select count(*) from st where stock <= 0),
+    'low_count', (select count(*) from st where stock > 0 and stock <= min_stock),
+    'low', coalesce((select json_agg(x) from (
+        select id, name, variant, stock, min_stock from st
+        where stock > 0 and stock <= min_stock order by stock, id limit greatest(p_limit, 0)) x), '[]'::json))
+$fn$;
+revoke execute on function public.dashboard_stock(int, bigint) from public, anon;
+grant execute on function public.dashboard_stock(int, bigint) to authenticated;
