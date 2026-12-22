@@ -9,6 +9,12 @@ const timerPause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const pause = (ms) => (document.hidden
   ? chrome.runtime.sendMessage({ type: 'SLEEP', ms }).then(() => {}, () => timerPause(ms))
   : timerPause(ms))
+// Phần chạy trong trang KiotViet (kiotviet-page.js) nhờ đếm giờ khi trang đang ẩn
+window.addEventListener('message', (e) => {
+  if (e.source !== window || e.data?.type !== 'BST_KV_SLEEP') return
+  const id = e.data.id
+  pause(Math.max(0, Math.min(Number(e.data.ms) || 0, 60000))).then(() => window.postMessage({ type: 'BST_KV_SLEPT', id }, location.origin))
+})
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const money = (n) => Number(n || 0).toLocaleString('vi-VN') + ' đ'
 const digits = (s) => String(s || '').replace(/\D/g, '')
@@ -271,7 +277,7 @@ function showCurrent(state, error = '') {
   }
   panelBody.querySelector('#bst-fill').addEventListener('click', () => start(false))
   if (resumeFill) { resumeFill = false; start(false) }             // vừa tải lại trang sau khi sửa giá: điền tiếp ngay
-  else if (autoRun && autoPay) setTimeout(() => start(true), 1200)     // chạy liên tục: tự điền hóa đơn kế tiếp
+  else if (autoRun && autoPay) pause(1200).then(() => start(true))     // chạy liên tục: tự điền hóa đơn kế tiếp
 }
 
 // ---------- Điền hóa đơn ----------
@@ -392,14 +398,30 @@ async function pickCustomer(phone, name) {
   return created ? { msg: created, block: false } : null
 }
 
+let notesOld = ''
 async function fillOrder(order) {
   priceStepsEl = null                                  // danh sách bước sửa giá của hóa đơn trước (nếu có) không dùng lại
   await page('summary').then((s) => { if (!s) throw new Error('Chưa mở màn hình Bán hàng KiotViet') })
   await ensureQuickMode()
-  const start = await page('summary')
-  if (start.items.length) throw new Error('Giỏ hàng KiotViet đang có hàng. Xóa giỏ hoặc mở hóa đơn mới (dấu + trên thanh hóa đơn) rồi bấm lại.')
+  let start = await page('summary')
+  if (start.items.length) {
+    // Còn hóa đơn cũ chưa thanh toán trong giỏ (thường là lần chạy trước bị dừng giữa chừng): hủy nó rồi tạo hóa đơn mới.
+    // Cửa sổ ngầm / đang chạy tự động: tự hủy. Tab nhân viên đang dùng: hỏi trước (có thể là đơn đang bán dở).
+    const st = await getState().catch(() => null)
+    const names = start.items.map((x) => x.name || x.code).slice(0, 4).join(', ') + (start.items.length > 4 ? '…' : '')
+    const ok = (st?._isWorker && st?.station) || autoRun ||
+      confirm(`Giỏ KiotViet đang có hóa đơn cũ chưa thanh toán (${start.items.length} dòng: ${names}).\n\nHủy hóa đơn cũ này để tạo hóa đơn ${order.code}?`)
+    if (!ok) throw new Error('Giỏ hàng KiotViet đang có hàng. Xóa giỏ hoặc mở hóa đơn mới (dấu + trên thanh hóa đơn) rồi bấm lại.')
+    const box = body().querySelector('.bst-note')
+    if (box) box.textContent = `Đang hủy hóa đơn cũ trong giỏ (${start.items.length} dòng) để tạo hóa đơn ${order.code}…`
+    start = await page('clearCart', { withCustomer: true }, 20000)
+    if (start.items.length) throw new Error(`Không tự xóa được hóa đơn cũ trong giỏ KiotViet (còn ${start.items.length} dòng). Xóa giỏ tay hoặc mở hóa đơn mới (dấu +) rồi bấm lại.`)
+    if (start.customerId) throw new Error('Đã xóa hàng của hóa đơn cũ nhưng giỏ KiotViet vẫn còn chọn khách cũ. Bỏ khách trong giỏ rồi bấm lại.')
+    notesOld = `Đã hủy hóa đơn cũ chưa thanh toán trong giỏ KiotViet (${names}).`
+  }
 
   const notes = []
+  if (notesOld) { notes.push(notesOld); notesOld = '' }
   stockHints.clear()
   catalogFixed.clear()
   // Vừa tải lại trang sau khi sửa giá danh mục (cho hóa đơn này): giữ ghi chú, không sửa lại các mã đó
@@ -440,7 +462,7 @@ async function fillOrder(order) {
   await pause(400)
 
   // Giá KiotViet THẤP hơn giá bán BeautyStore -> nâng đơn giá dòng trên KiotViet cho khớp (phần cao hơn vẫn đưa vào Giảm giá)
-  for (const n of await raiseLowPrices(order)) notes.push(n)
+  for (const n of await raiseLowPrices(order, { allowReload: !resumed, notes })) notes.push(n)
 
   // Chênh lệch -> Giảm giá hóa đơn
   let s = await page('summary')
@@ -467,7 +489,7 @@ async function fillOrder(order) {
  * (KiotViet bằng hoặc cao hơn thì giữ nguyên; phần cao hơn sẽ được đưa vào Giảm giá để Khách cần trả vẫn khớp.)
  * Trả về danh sách ghi chú các dòng đã nâng giá.
  */
-async function raiseLowPrices(order) {
+async function raiseLowPrices(order, ctx = {}) {
   const notes = []
   const low = []                                      // dòng có giá KiotViet thấp hơn giá bán BeautyStore
   for (const it of mergeLines(order)) {
@@ -504,6 +526,19 @@ async function raiseLowPrices(order) {
     const now = after.items.find((y) => sameCode(y, codesOf(x.it)))
     if (!now || Math.round(Number(now.price || 0)) !== x.bsPrice) {
       throw new Error(`Chưa cập nhật được đơn giá “${x.it.productName}” trong giỏ KiotViet (${money(x.kvPrice)} → ${money(x.bsPrice)})${autoFixPrice ? ' (giá bán sản phẩm đã sửa, nhưng giỏ đang mở chưa nhận giá mới)' : ''}. Xóa dòng này rồi thêm lại, hoặc sửa tay.`)
+    }
+    if (after.subTotalOk === false && autoFixPrice && ctx.allowReload && catalogFixed.has(String(x.code).toLowerCase())) {
+      // Giá bán sản phẩm đã sửa nhưng giỏ đang mở giữ giá cũ: tự xóa các dòng vừa thêm, tải lại trang để lấy giá mới
+      // rồi điền lại đúng hóa đơn này (chỉ một lần mỗi hóa đơn; chưa thanh toán gì nên an toàn)
+      const box = body().querySelector('.bst-note')
+      if (box) box.textContent = 'Giỏ KiotViet còn giữ giá cũ: đang xóa giỏ và tải lại trang để lấy giá mới…'
+      const cleared = await page('clearCart', null, 15000).catch(() => null)
+      if (cleared && cleared.items.length === 0) {
+        await chrome.runtime.sendMessage({ type: 'SET_RELOAD_RESUME', orderId: order.id, codes: [...catalogFixed], notes: [...(ctx.notes || []), ...notes], auto: autoRun })
+        await pause(600)
+        location.reload()
+        await new Promise(() => {})                       // dừng ở đây: trang tải lại và tự điền tiếp
+      }
     }
     if (after.subTotalOk === false) {
       throw new Error(`Đã đổi đơn giá “${x.it.productName}” trong giỏ thành ${money(x.bsPrice)} nhưng KiotViet chưa tính lại Tổng tiền hàng (đang ${money(after.subTotal)}, cần ${money(after.wantSubTotal)}).` +
@@ -716,6 +751,7 @@ function showReady(order, r) {
     for (let i = 0; i < 60; i++) {
       await pause(500)
       if (finished) return
+      if (autoRun && autoPay) dismissPrintPopup()   // trang ẩn: vòng chặn in 700ms bị Chrome giãn, nên quét ở đây
       const now = await page('summary').catch(() => null)
       if (now && now.items.length === 0) {
         await pause(800)

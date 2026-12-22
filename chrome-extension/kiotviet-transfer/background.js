@@ -52,6 +52,27 @@ async function closeWorker(delayMs = 0) {
     if (mine.length) chrome.tabs.remove(mine.map((t) => t.id)).catch(() => {})
   }, delayMs)
 }
+// ---------- Đánh thức cửa sổ ngầm bị Chrome "đóng băng" ----------
+// Trang ẩn đang làm việc thì đếm giờ qua phần nền (SLEEP) -> ghi "nhịp". Im lặng quá lâu = trang bị Chrome làm đứng
+// (đóng băng / tiết kiệm pin): hiện cửa sổ lên vài giây không giành bàn phím rồi thu nhỏ lại, giống người mở tay.
+let beatMem = 0
+async function noteBeat(sender) {
+  const now = Date.now()
+  if (now - beatMem < 5000) return
+  beatMem = now
+  const w = await getWorker()
+  if (w && sender?.tab?.id === w.tabId) await sess.set({ workerBeat: now }).catch(() => {})
+}
+async function wakeWorker(w) {
+  const win = await chrome.windows.get(w.windowId).catch(() => null)
+  if (!win) return false
+  const wasMin = win.state === 'minimized'
+  await chrome.windows.update(w.windowId, { state: 'normal', focused: false }).catch(() => {})
+  await chrome.tabs.update(w.tabId, { active: true }).catch(() => {})
+  if (wasMin) setTimeout(() => chrome.windows.update(w.windowId, { state: 'minimized' }).catch(() => {}), 8000)
+  return true
+}
+
 /** Dấu "!" trên biểu tượng tiện ích: phiên ngầm cần người xem (lỗi / dừng lâu) */
 function setAttention(on) {
   chrome.action.setBadgeText({ text: on ? '!' : '' }).catch(() => {})
@@ -158,6 +179,7 @@ async function saveUi(h) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Đếm giờ hộ trang đang ẩn (cửa sổ thu nhỏ): Chrome làm chậm đồng hồ của trang ẩn, phần nền tiện ích thì không
   if (message?.type === 'SLEEP') {
+    noteBeat(sender)
     setTimeout(() => sendResponse({ ok: true }), Math.max(0, Math.min(Number(message.ms) || 0, 60000)))
     return true
   }
@@ -498,6 +520,16 @@ async function stationWatch(state) {
     if (!state.autoStartedAt) { await openWorker(); return `Mở lại cửa sổ KiotViet ngầm để xuất ${state.orders.length} hóa đơn…` }
     setAttention(true)
     return `Cửa sổ KiotViet ngầm bị đóng khi đang xuất hóa đơn ${cur?.code || ''}. Kiểm tra trên KiotViet hóa đơn này đã thanh toán chưa, rồi bấm "Hủy phiên đang dở".`
+  }
+  // Đang chạy mà cửa sổ ngầm im lặng > 2 phút: đánh thức (tối đa 3 lần mỗi hóa đơn)
+  if (state.autoStartedAt) {
+    const { workerBeat = 0, wakeInfo = {} } = await sess.get(['workerBeat', 'wakeInfo']).catch(() => ({}))
+    const quiet = Date.now() - Math.max(workerBeat, state.progressAt || 0, state.autoStartedAt || 0)
+    const tries = wakeInfo.index === state.index && wakeInfo.at === state.startedAt ? wakeInfo.n : 0
+    if (quiet > 2 * 60000 && tries < 3 && await wakeWorker(w)) {
+      await sess.set({ wakeInfo: { index: state.index, at: state.startedAt, n: tries + 1 }, workerBeat: Date.now() }).catch(() => {})
+      return `Cửa sổ KiotViet ngầm bị Chrome làm đứng ở hóa đơn ${cur?.code || ''} — đã tự đánh thức (lần ${tries + 1}/3).`
+    }
   }
   if (Date.now() - (state.progressAt || state.startedAt || 0) > 8 * 60000) {
     setAttention(true)

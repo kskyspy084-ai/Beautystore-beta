@@ -27,7 +27,23 @@
     const open = window.open
     window.open = function () { const w = open.apply(this, arguments); patchPrint(w); if (blockPrint && w) setTimeout(() => patchPrint(w), 0); return w }
   } catch { /* trình duyệt không cho sửa: vẫn chạy, chỉ không chặn được in */ }
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  // Chờ: trang đang ẩn (cửa sổ máy trạm thu nhỏ) thì Chrome giãn setTimeout liên tiếp tới 1 phút/lần -> treo nhiều phút.
+  // Khi ẩn, nhờ phần tiện ích (kiotviet.js -> nền tiện ích) đếm giờ; setTimeout chỉ để dự phòng.
+  let sleepSeq = 0
+  const sleepWaiters = new Map()
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || e.data?.type !== 'BST_KV_SLEPT') return
+    const fin = sleepWaiters.get(e.data.id)
+    if (fin) fin()
+  })
+  const wait = (ms) => new Promise((resolve) => {
+    if (!document.hidden) { setTimeout(resolve, ms); return }
+    const id = 'bsz' + (++sleepSeq)
+    const fin = () => { if (sleepWaiters.delete(id)) resolve() }
+    sleepWaiters.set(id, fin)
+    window.postMessage({ type: 'BST_KV_SLEEP', id, ms }, location.origin)
+    setTimeout(fin, ms + 3000)
+  })
   const rootScope = () => {
     try { return window.angular?.element(document.body).injector()?.get('$rootScope') } catch { return null }
   }
@@ -218,6 +234,40 @@
   }
 
   /**
+   * Xóa mọi dòng hàng trong giỏ đang mở (giỏ chỉ có hàng tiện ích vừa thêm cho hóa đơn này) bằng nút xóa dòng của KiotViet;
+   * không có nút thì đánh dấu xóa trên model rồi để KiotViet tính lại. Trả về summary (items rỗng = đã xóa hết).
+   */
+  async function clearCart({ withCustomer = false } = {}) {
+    const live = () => (cart()?.Items || []).filter((i) => !i.isDeleted)
+    for (let round = 0; round < 3 && live().length; round++) {
+      const rows = [...document.querySelectorAll('[ng-repeat^="item in vm.getItems()"]')]
+      let clicked = 0
+      for (const r of rows) {
+        const btn = [...r.querySelectorAll('[ng-click]')].find((el) => /remove|delete|xoa/i.test(el.getAttribute('ng-click') || ''))
+        if (btn) { btn.click(); clicked++; await wait(250) }
+      }
+      if (!clicked) {
+        const rs = rootScope()
+        const apply = () => { for (const it of live()) it.isDeleted = true }
+        rs.$$phase ? apply() : rs.$apply(apply)
+      }
+      await wait(400)
+    }
+    if (withCustomer && cart()?.CustomerId) {
+      // Bỏ khách của hóa đơn cũ: nút bỏ khách của KiotViet, không có thì gỡ trên model
+      const btn = [...document.querySelectorAll('[ng-click]')].find((el) => el.offsetParent && /(remove|clear|delete)customer/i.test(el.getAttribute('ng-click') || ''))
+      if (btn) { btn.click(); await wait(400) }
+      if (cart()?.CustomerId) {
+        const rs = rootScope()
+        const apply = () => { const c = cart(); c.CustomerId = null; c.Customer = null }
+        rs.$$phase ? apply() : rs.$apply(apply)
+        await wait(300)
+      }
+    }
+    return summary()
+  }
+
+  /**
    * Tổng tiền hàng chưa khớp sau khi đổi giá dòng -> thử các hàm tính lại của giỏ KiotViet (tên dạng calculate/recalc…,
    * bỏ qua các hàm thanh toán/điểm/voucher/khuyến mại). Dừng ngay khi tổng đúng. Không được thì trả về danh sách đã thử.
    */
@@ -392,6 +442,7 @@
       else if (action === 'setDiscount') res = { ok: true, data: await setDiscount(arg) }
       else if (action === 'setQty') res = { ok: true, data: await setQty(arg) }
       else if (action === 'setPrice') res = { ok: true, data: await setPrice(arg) }
+      else if (action === 'clearCart') res = { ok: true, data: await clearCart(arg || {}) }
       else if (action === 'createProduct') res = { ok: true, data: await createProduct(arg) }
       else if (action === 'createCustomer') res = { ok: true, data: await createCustomer(arg) }
       else if (action === 'setLocalOnHand') res = { ok: true, data: setLocalOnHand(arg) }
