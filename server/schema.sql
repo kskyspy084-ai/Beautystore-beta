@@ -5100,7 +5100,8 @@ begin
       and (coalesce(p_search, '') = ''
            or o.code ilike '%' || p_search || '%'
            or o.customer_name ilike '%' || p_search || '%'
-           or o.customer_phone ilike '%' || p_search || '%')
+           or o.customer_phone ilike '%' || p_search || '%'
+           or exists (select 1 from public.order_items i where i.order_id = o.id and i.product_name ilike '%' || p_search || '%'))   -- tìm theo tên sản phẩm
       and (p_payment = 'all' or o.payment_method = p_payment)
       and (p_bank = 'all' or o.bank_account->>'number' = p_bank)
       and (p_warehouse is null or o.warehouse_id = p_warehouse)
