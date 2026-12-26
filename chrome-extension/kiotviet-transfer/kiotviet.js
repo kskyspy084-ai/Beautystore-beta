@@ -130,6 +130,8 @@ async function uiCheck() {
 /** Lỗi khi chạy: giống dạng "không thấy nút / ô" -> báo nghi KiotViet đổi giao diện */
 function noteRunError(order, text) {
   if (!UI_HINT.test(String(text || ''))) return
+  // Lỗi khi tìm / sửa giá một mã cụ thể trên trang Hàng hóa là lỗi theo DỮ LIỆU (mã, đơn vị tính…), không phải KiotViet đổi giao diện
+  if (/Không sửa được giá bán sản phẩm|trên trang Hàng hóa|form "Sửa hàng hóa" không thấy đúng mã/i.test(String(text || ''))) return
   chrome.runtime.sendMessage({ type: 'UI_RUN_ERROR', code: order?.code || '', message: String(text).slice(0, 400) })
     .then((r) => showHealth(r?.health)).catch(() => {})
 }

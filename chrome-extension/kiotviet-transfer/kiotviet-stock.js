@@ -91,7 +91,13 @@ const numOf = (s) => Number(String(s ?? '').replace(/[^\d]/g, '')) || 0
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 const labelOf = (el) => fold(el.innerText || el.textContent || el.value || '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 const sameCode = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
-const hasCode = (el, code) => !!el && (el.innerText || '').split(/\s+/).some((w) => sameCode(w, code))
+// Có đúng mã (đứng riêng, cho phép dính dấu câu như "Mã vạch: 8809…" / "(SP001)"; không khớp một phần của mã dài hơn)
+const escRe = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const hasCode = (el, code) => {
+  if (!el || !String(code || '').trim()) return false
+  const re = new RegExp(`(^|[^A-Za-z0-9_-])${escRe(String(code).trim())}($|[^A-Za-z0-9_-])`, 'i')
+  return re.test(el.innerText || '') || [...el.querySelectorAll('input')].some((i) => sameCode(i.value, code))
+}
 const progress = (step, state, extra = {}) => { try { chrome.runtime.sendMessage({ type: 'PRICE_PROGRESS', step, state, ...extra }).catch(() => {}) } catch { /* bỏ qua */ } }
 function fireClick(el) {
   for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }))
@@ -179,13 +185,16 @@ function detailOf(btn, search) {
   return null
 }
 /** Nút "Chỉnh sửa" của ĐÚNG sản phẩm mã code (khung chi tiết phải có đúng mã đó) */
+const editButtons = () => { const modal = editModal(); return buttonsLabeled(['Chỉnh sửa']).filter((b) => !(modal && modal.contains(b))) }
 function editButtonFor(code, search) {
-  const modal = editModal()
-  for (const b of buttonsLabeled(['Chỉnh sửa'])) {
-    if (modal && modal.contains(b)) continue
+  const all = editButtons()
+  for (const b of all) {
     const box = detailOf(b, search)
     if (box && hasCode(box, code)) return b
   }
+  // Ô tìm đã lọc đúng mã và chỉ có MỘT chi tiết sản phẩm đang mở: dùng nút đó.
+  // (An toàn: form "Sửa hàng hóa" mở ra vẫn phải có đúng mã, không thì bấm Bỏ qua và không sửa gì.)
+  if (all.length === 1) return all[0]
   return null
 }
 /** Dự phòng khi Enter không tự mở chi tiết (nhiều kết quả / gợi ý): bấm vào dòng / gợi ý có đúng mã */
@@ -293,10 +302,14 @@ async function doSetPrice(lines) {
     let editBtn = null, triedRow = false
     for (let t = 0; t < 15000 && !editBtn; t += 300) {
       editBtn = editButtonFor(code, search)
-      if (!editBtn && !triedRow && t >= 4500) triedRow = clickRowOf(code, search) || true   // Enter không tự mở chi tiết -> bấm dòng 1 lần
+      // Enter không tự mở chi tiết -> bấm dòng 1 lần. Đang có chi tiết mở thì KHÔNG bấm (bấm vào dòng sẽ gập chi tiết lại)
+      if (!editBtn && !triedRow && t >= 4500 && !editButtons().length) triedRow = clickRowOf(code, search) || true
       if (!editBtn) await pause(300)
     }
-    if (!editBtn) throw new Error(`Đã tìm mã ${code} nhưng không mở được chi tiết sản phẩm (không thấy nút "Chỉnh sửa" của đúng mã này).`)
+    if (!editBtn) {
+      const n = editButtons().length
+      throw new Error(`Đã tìm mã ${code} trên trang Hàng hóa nhưng ${n ? `có ${n} sản phẩm đang mở chi tiết, không xác định được đúng mã này` : 'chi tiết sản phẩm chưa mở ra'} (mã có thể thuộc đơn vị tính / hàng cùng loại khác). Hãy kiểm tra mã trên KiotViet.`)
+    }
     progress(2, 'done', info)
 
     // B3: bấm "Chỉnh sửa" › chờ form "Sửa hàng hóa" của đúng mã
