@@ -221,6 +221,11 @@
       input.dispatchEvent(new Event('change', { bubbles: true }))
       await wait(300)
       input.dispatchEvent(new Event('blur')); input.blur()
+      // Gọi đúng hàm KiotViet gắn vào ô giá (ng-change / ng-blur) để giỏ tính lại tổng
+      try {
+        const sc = window.angular.element(input).scope()
+        for (const a of ['ng-change', 'ng-blur']) { const ex = input.getAttribute(a); if (ex && sc) { try { sc.$apply(ex) } catch { /* biểu thức cần $event */ } } }
+      } catch { /* bỏ qua */ }
       await wait(450)
     } else {
       // Dự phòng: gán thẳng trên model Angular (đánh dấu đã sửa giá) rồi để KiotViet tính lại trong digest

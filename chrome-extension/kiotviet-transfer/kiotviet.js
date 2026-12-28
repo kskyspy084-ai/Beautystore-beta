@@ -401,7 +401,7 @@ async function pickCustomer(phone, name) {
 }
 
 let notesOld = ''
-async function fillOrder(order) {
+async function fillOrder(order, retry = 0, carry = null) {
   priceStepsEl = null                                  // danh sách bước sửa giá của hóa đơn trước (nếu có) không dùng lại
   await page('summary').then((s) => { if (!s) throw new Error('Chưa mở màn hình Bán hàng KiotViet') })
   await ensureQuickMode()
@@ -422,10 +422,10 @@ async function fillOrder(order) {
     notesOld = `Đã hủy hóa đơn cũ chưa thanh toán trong giỏ KiotViet (${names}).`
   }
 
-  const notes = []
+  const notes = carry ? [...carry] : []
   if (notesOld) { notes.push(notesOld); notesOld = '' }
   stockHints.clear()
-  catalogFixed.clear()
+  if (!retry) catalogFixed.clear()          // điền lại: giữ các mã đã sửa giá, không sửa lại
   // Vừa tải lại trang sau khi sửa giá danh mục (cho hóa đơn này): giữ ghi chú, không sửa lại các mã đó
   const resumed = resumeInfo && resumeInfo.orderId === order.id ? resumeInfo : null
   resumeInfo = null
@@ -435,6 +435,7 @@ async function fillOrder(order) {
     priceStepsStart()
     for (const step of [1, 2, 3, 4]) priceStep({ step, state: 'done' })
     priceStep({ step: 5, state: 'start' })
+    if (resumed.prices?.length) await waitFreshPrices(resumed.prices, 60000)
   }
   // Giá KiotViet thấp hơn BeautyStore: sửa giá danh mục TRƯỚC khi thêm hàng, rồi tải lại trang để giỏ lấy giá mới
   const pre = await preFixCatalogPrices(order)
@@ -464,7 +465,10 @@ async function fillOrder(order) {
   await pause(400)
 
   // Giá KiotViet THẤP hơn giá bán BeautyStore -> nâng đơn giá dòng trên KiotViet cho khớp (phần cao hơn vẫn đưa vào Giảm giá)
-  for (const n of await raiseLowPrices(order, { allowReload: !resumed, notes })) notes.push(n)
+  let lowNotes
+  try { lowNotes = await raiseLowPrices(order, { retried: retry > 0, notes }) }
+  catch (e) { if (e?.restart) return fillOrder(order, retry + 1, e.notes); throw e }
+  for (const n of lowNotes) notes.push(n)
 
   // Chênh lệch -> Giảm giá hóa đơn
   let s = await page('summary')
@@ -529,17 +533,15 @@ async function raiseLowPrices(order, ctx = {}) {
     if (!now || Math.round(Number(now.price || 0)) !== x.bsPrice) {
       throw new Error(`Chưa cập nhật được đơn giá “${x.it.productName}” trong giỏ KiotViet (${money(x.kvPrice)} → ${money(x.bsPrice)})${autoFixPrice ? ' (giá bán sản phẩm đã sửa, nhưng giỏ đang mở chưa nhận giá mới)' : ''}. Xóa dòng này rồi thêm lại, hoặc sửa tay.`)
     }
-    if (after.subTotalOk === false && autoFixPrice && ctx.allowReload && catalogFixed.has(String(x.code).toLowerCase())) {
-      // Giá bán sản phẩm đã sửa nhưng giỏ đang mở giữ giá cũ: tự xóa các dòng vừa thêm, tải lại trang để lấy giá mới
-      // rồi điền lại đúng hóa đơn này (chỉ một lần mỗi hóa đơn; chưa thanh toán gì nên an toàn)
+    if (after.subTotalOk === false && autoFixPrice && !ctx.retried && catalogFixed.has(String(x.code).toLowerCase())) {
+      // Giá bán sản phẩm đã sửa nhưng giỏ mang giá cũ (trang chưa nhận bảng giá mới): xóa giỏ, chờ giá mới, điền lại từ đầu
+      // (một lần mỗi hóa đơn; chưa thanh toán gì nên an toàn)
       const box = body().querySelector('.bst-note')
-      if (box) box.textContent = 'Giỏ KiotViet còn giữ giá cũ: đang xóa giỏ và tải lại trang để lấy giá mới…'
-      const cleared = await page('clearCart', null, 15000).catch(() => null)
+      if (box) box.textContent = 'Giỏ KiotViet còn giữ giá cũ: đang xóa giỏ, chờ giá mới rồi điền lại…'
+      const cleared = await page('clearCart', { withCustomer: true }, 20000).catch(() => null)
       if (cleared && cleared.items.length === 0) {
-        await chrome.runtime.sendMessage({ type: 'SET_RELOAD_RESUME', orderId: order.id, codes: [...catalogFixed], notes: [...(ctx.notes || []), ...notes], auto: autoRun })
-        await pause(600)
-        location.reload()
-        await new Promise(() => {})                       // dừng ở đây: trang tải lại và tự điền tiếp
+        await waitFreshPrices(low.map((y) => ({ codes: codesOf(y.it), price: y.bsPrice })), 60000)
+        const e = new Error('restart'); e.restart = true; e.notes = [...(ctx.notes || []), ...notes]; throw e
       }
     }
     if (after.subTotalOk === false) {
@@ -555,6 +557,39 @@ async function raiseLowPrices(order, ctx = {}) {
 
 // Mã đã sửa giá danh mục trong hóa đơn đang điền (đặt lại mỗi hóa đơn)
 const catalogFixed = new Set()
+
+/**
+ * Trang Bán hàng KiotViet giữ sẵn bảng giá trong máy và chỉ cập nhật sau một lúc: sửa giá xong (kể cả tải lại trang)
+ * thêm hàng ngay vẫn có thể ra GIÁ CŨ. Chờ tới khi gợi ý ô tìm hàng hiện giá mới (>= giá cần) rồi mới thêm hàng.
+ * lines: [{ codes, price }]. Trả về danh sách mã còn giá cũ khi hết giờ (rỗng = đã có giá mới).
+ */
+async function waitFreshPrices(lines, maxMs) {
+  const input = document.querySelector('#productSearchInput')
+  if (!input || !lines.length) return []
+  const box = body().querySelector('.bst-note')
+  const t0 = Date.now()
+  let stale = lines
+  for (let round = 0; stale.length; round++) {
+    const still = []
+    for (const ln of stale) {
+      let sug = null
+      for (const code of ln.codes) {
+        setInput(input, code)
+        await pause(700)
+        for (let i = 0; i < 8 && !sug; i++) { sug = await page('suggestStock', { codes: ln.codes }).catch(() => null); if (!sug) await pause(200) }
+        if (sug) break
+      }
+      if (!sug || !(Math.round(Number(sug.price) || 0) >= Math.round(ln.price))) still.push(ln)
+    }
+    setInput(input, '')
+    stale = still
+    if (!stale.length || Date.now() - t0 > maxMs) break
+    if (box) box.textContent = `Đã sửa giá bán trên KiotViet, đang chờ trang Bán hàng nhận giá mới (${Math.round((Date.now() - t0) / 1000)} giây)…`
+    await pause(3000)
+  }
+  await pause(200)
+  return stale.map((ln) => ln.codes[0])
+}
 
 /**
  * Trước khi thêm hàng: gõ từng mã vào ô tìm hàng, đọc giá bán KiotViet trong gợi ý. Thấp hơn giá bán BeautyStore thì
@@ -583,7 +618,7 @@ async function preFixCatalogPrices(order) {
     if (!sug || !(Number(sug.price) > 0)) continue
     if (catalogFixed.has(String(sug.code || codes[0]).toLowerCase())) continue   // vừa sửa rồi (trước khi tải lại trang)
     const kvPrice = Math.round(Number(sug.price))
-    if (kvPrice < bsPrice) low.push({ code: sug.code || codes[0], price: bsPrice, name: it.productName })
+    if (kvPrice < bsPrice) low.push({ code: sug.code || codes[0], price: bsPrice, name: it.productName, codes })
   }
   if (!low.length) return res
   const box = body().querySelector('.bst-note')
@@ -595,11 +630,13 @@ async function preFixCatalogPrices(order) {
   for (const x of low) catalogFixed.add(String(x.code).toLowerCase())
   for (const n of (r.notes || [])) res.notes.push(n)
   priceStep({ step: 5, state: 'start' })
-  // B5: trang Bán hàng còn nhớ bảng giá cũ -> tải lại trang (như bấm F5) để lấy giá mới, rồi tự điền tiếp hóa đơn này.
-  // An toàn: giỏ đang trống, chưa thêm hàng / chưa thanh toán gì.
+  // B5: chờ trang Bán hàng nhận giá mới (thường vài giây) rồi mới thêm hàng
+  const prices = low.map((x) => ({ codes: [...new Set([...x.codes, x.code].filter(Boolean))], price: x.price }))
+  if (!(await waitFreshPrices(prices, 30000)).length) return res
+  // Chờ mãi chưa có: tải lại trang (như F5) để lấy bảng giá mới, rồi tự điền tiếp hóa đơn này (giỏ đang trống nên an toàn)
   const cur = await page('summary').catch(() => null)
   if (cur && cur.items.length === 0) {
-    await chrome.runtime.sendMessage({ type: 'SET_RELOAD_RESUME', orderId: order.id, codes: [...catalogFixed], notes: res.notes, auto: autoRun })
+    await chrome.runtime.sendMessage({ type: 'SET_RELOAD_RESUME', orderId: order.id, codes: [...catalogFixed], notes: res.notes, auto: autoRun, prices })
     if (box) box.textContent = 'Đã sửa giá. Đang tải lại trang Bán hàng để lấy giá mới, rồi tự điền tiếp hóa đơn này…'
     await pause(600)
     location.reload()

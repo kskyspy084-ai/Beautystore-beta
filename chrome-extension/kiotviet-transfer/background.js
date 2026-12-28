@@ -325,7 +325,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Sửa giá danh mục xong -> trang Bán hàng tự tải lại để lấy giá mới, rồi điền tiếp đúng hóa đơn này (chỉ tab đã tải lại)
     if (message?.type === 'SET_RELOAD_RESUME') {
       const st = await getState()
-      st.reloadResume = { orderId: message.orderId, codes: message.codes || [], notes: message.notes || [], auto: !!message.auto, tabId: sender?.tab?.id, at: Date.now() }
+      st.reloadResume = { orderId: message.orderId, codes: message.codes || [], notes: message.notes || [], prices: message.prices || [], auto: !!message.auto, tabId: sender?.tab?.id, at: Date.now() }
       st.progressAt = Date.now()
       await setState(st)
       sendResponse({ ok: true })

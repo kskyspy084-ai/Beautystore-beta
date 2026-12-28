@@ -299,11 +299,12 @@ async function doSetPrice(lines) {
     await clearSearch(search)
     search = productSearchBox() || search
     search.focus(); setVal(search, code); await pause(1200); pressEnter(search)
-    let editBtn = null, triedRow = false
-    for (let t = 0; t < 15000 && !editBtn; t += 300) {
+    // Trang ẩn (cửa sổ ngầm) mở chi tiết chậm: chờ đủ lâu rồi mới bấm dòng — bấm sớm sẽ GẬP chi tiết vừa mở.
+    // Bấm rồi vẫn chưa thấy thì bấm thêm 1 lần (mở lại nếu lần trước lỡ gập).
+    let editBtn = null, rowClicks = 0
+    for (let t = 0; t < 26000 && !editBtn; t += 300) {
       editBtn = editButtonFor(code, search)
-      // Enter không tự mở chi tiết -> bấm dòng 1 lần. Đang có chi tiết mở thì KHÔNG bấm (bấm vào dòng sẽ gập chi tiết lại)
-      if (!editBtn && !triedRow && t >= 4500 && !editButtons().length) triedRow = clickRowOf(code, search) || true
+      if (!editBtn && !editButtons().length && ((rowClicks === 0 && t >= 9000) || (rowClicks === 1 && t >= 17000))) { clickRowOf(code, search); rowClicks++ }
       if (!editBtn) await pause(300)
     }
     if (!editBtn) {
