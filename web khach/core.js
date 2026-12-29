@@ -24,7 +24,8 @@ const ALL_THEMES = [
   ['noel', 'Giáng sinh', '#0d2a20'],
   ['noel-sang', 'Giáng sinh sáng', '#f7f9fb'],
   ['tet', 'Tết Đinh Mùi', '#6d0c12'],
-  ['3d', 'Phòng trưng bày 3D', '#1a0b1f']
+  ['3d', 'Phòng trưng bày 3D', '#1a0b1f'],
+  ['kinh', 'Kính hồng', '#fdeef4']
 ]
 const read = (k) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k, v) => { try { localStorage.setItem(k, v) } catch { /* bỏ qua */ } }

@@ -51,7 +51,10 @@ function Nav({ route }) {
       <a class=${'tab' + (route === 'chat' ? ' on' : '')} href="#/chat">Hỏi shop${S.chatUnread > 0 && html`<span class="badge">${S.chatUnread}</span>`}</a>
       <a class="tab" href="javascript:void 0" onClick=${(e) => { e.preventDefault(); openGamePage() }}>🃏 Mini game</a>
     </nav>
-    ${tab && html`<nav class="tabbar">${TABS.map(([k, l, ic]) => html`<a key=${k} class=${tab === k ? 'on' : ''} href=${'#/' + k}>
+    ${tab && html`<nav class="tabbar" style=${'--n:' + TABS.length}>
+      <svg class="tb-defs" width="0" height="0" aria-hidden="true"><filter id="goo-tab"><feGaussianBlur in="SourceGraphic" stdDeviation="9" result="b" /><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" result="g" /><feComposite in="SourceGraphic" in2="g" operator="atop" /></filter></svg>
+      <span class="tb-goo" aria-hidden="true"><i key=${tab} style=${'--i:' + TABS.findIndex((t) => t[0] === tab)}></i></span>
+      ${TABS.map(([k, l, ic]) => html`<a key=${k} class=${tab === k ? 'on' : ''} href=${'#/' + k}>
       <span class="ic"><${Icon} n=${ic} />${badge(k)}</span>${l}</a>`)}</nav>`}`
 }
 

@@ -1,0 +1,112 @@
+/* ======================================================================
+   Giao diện "Kính hồng": nền hồng loang, thẻ kính mờ trong suốt, nút nổi khối,
+   thẻ nghiêng 3D khi rê, hiện lần lượt, thanh dưới bong bóng dính (gooey).
+   Chỉ có hiệu lực khi <html data-theme="kinh">.
+   ====================================================================== */
+:root[data-theme="kinh"] {
+  --ink: #3a2430; --muted: #7a5a67; --line: rgba(255,255,255,.75); --line-2: rgba(214,51,108,.22); --bg: #fdeef4;
+  --card: rgba(255,255,255,.6); --surface: rgba(255,255,255,.62);
+  --accent: #d6336c; --on-accent: #fff; --accent-soft: rgba(214,51,108,.12); --gold-bg: #fff1cf; --gold-ink: #8a5a00; --on-dark: #fde8ef;
+  --ph: rgba(255,255,255,.5); --strong: #a61e4d; --on-strong: #fff; --deep: #3a2430;
+  --tint: rgba(253,232,239,.5); --tint-line: rgba(214,51,108,.3); --bar: rgba(253,238,244,.55); --hl: #f8c8d8; --muted-bg: rgba(255,255,255,.5);
+  --kinh-blur: blur(18px) saturate(1.6);
+  --kinh-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 10px 28px rgba(170,30,80,.10);
+}
+:root[data-theme="kinh"] body {
+  background:
+    radial-gradient(38% 30% at 12% 8%, rgba(255,175,204,.75), transparent 70%),
+    radial-gradient(34% 28% at 92% 22%, rgba(255,205,178,.7), transparent 70%),
+    radial-gradient(40% 32% at 20% 78%, rgba(247,143,179,.45), transparent 70%),
+    radial-gradient(36% 30% at 88% 88%, rgba(196,181,253,.45), transparent 70%),
+    linear-gradient(160deg, #fff4f8, #fde3ec) fixed;
+  background-attachment: fixed;
+}
+
+/* Kính mờ cho mọi khối */
+:root[data-theme="kinh"] :is(.card, .pcard, .pc, .list-row, .chip, .search, .dialog, .home-top) {
+  background: var(--surface); -webkit-backdrop-filter: var(--kinh-blur); backdrop-filter: var(--kinh-blur);
+  border: 1px solid rgba(255,255,255,.8); box-shadow: var(--kinh-shadow);
+}
+:root[data-theme="kinh"] .home-top { background: var(--bar); border-width: 0 0 1px; }
+:root[data-theme="kinh"] .dialog { background: rgba(255,255,255,.84); }
+:root[data-theme="kinh"] .chip.on, :root[data-theme="kinh"] .chip[aria-pressed="true"] { background: linear-gradient(135deg, #d6336c, #f06595); color: #fff; border-color: transparent; }
+
+/* Nút nổi khối: gờ dày bên dưới, bấm thì lún xuống */
+:root[data-theme="kinh"] .btn { transition: transform .12s ease, box-shadow .12s ease; }
+:root[data-theme="kinh"] .btn:not(.out):not(.light):not(.danger) {
+  background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0)), var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 0 #9c1c4a, 0 10px 18px rgba(170,30,80,.3);
+}
+:root[data-theme="kinh"] :is(.btn.out, .btn.light, .btn.danger) {
+  background: rgba(255,255,255,.8); box-shadow: inset 0 1px 0 #fff, 0 4px 0 #ecc0cf, 0 8px 14px rgba(170,30,80,.12);
+}
+:root[data-theme="kinh"] .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #9c1c4a, 0 3px 8px rgba(170,30,80,.2); }
+
+/* Thẻ sản phẩm nghiêng 3D khi rê chuột / chạm */
+:root[data-theme="kinh"] :is(.pcard, .pc) { transition: transform .45s cubic-bezier(.22,1,.36,1), box-shadow .45s cubic-bezier(.22,1,.36,1); }
+@media (hover: hover) {
+  :root[data-theme="kinh"] :is(.pcard, .pc):hover {
+    transform: perspective(800px) rotateX(6deg) rotateY(-6deg) translateY(-6px);
+    box-shadow: inset 0 1px 0 #fff, 12px 22px 32px rgba(170,30,80,.2);
+  }
+}
+:root[data-theme="kinh"] :is(.pcard, .pc):active { transform: scale(.98); }
+
+/* Ô danh mục thành khối bóng */
+:root[data-theme="kinh"] .cat-tile .c {
+  background: linear-gradient(150deg, rgba(255,255,255,.9), rgba(255,255,255,.45)) !important;
+  -webkit-backdrop-filter: var(--kinh-blur); backdrop-filter: var(--kinh-blur);
+  box-shadow: inset 0 2px 0 #fff, inset 0 -6px 12px rgba(214,51,108,.1), 0 8px 16px rgba(170,30,80,.14);
+  transition: transform .35s cubic-bezier(.22,1,.36,1);
+}
+:root[data-theme="kinh"] .cat-tile:active .c { transform: translateY(2px) scale(.96); }
+
+/* Hiện lần lượt khi mở trang */
+@keyframes kinh-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .notice, .cat-tile) { animation: kinh-in .5s cubic-bezier(.22,1,.36,1) both; }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .cat-tile):nth-child(2) { animation-delay: .05s; }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .cat-tile):nth-child(3) { animation-delay: .1s; }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .cat-tile):nth-child(4) { animation-delay: .15s; }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .cat-tile):nth-child(5) { animation-delay: .2s; }
+:root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .cat-tile):nth-child(n+6) { animation-delay: .25s; }
+
+/* ---------- Thanh dưới: bong bóng dính nổi lên ở mục đang chọn ---------- */
+.tb-goo, .tb-defs { display: none; }
+:root[data-theme="kinh"] .tabbar {
+  left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 62px; padding: 0 6px;
+  background: transparent; border: 0; border-radius: 26px; overflow: visible; isolation: isolate;
+}
+:root[data-theme="kinh"] .tabbar::before {           /* lớp kính mờ phía sau */
+  content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit;
+  -webkit-backdrop-filter: var(--kinh-blur); backdrop-filter: var(--kinh-blur);
+}
+:root[data-theme="kinh"] .tb-goo { display: block; position: absolute; inset: -30px 6px 0; z-index: -1; pointer-events: none; filter: url(#goo-tab); }
+:root[data-theme="kinh"] .tb-goo::before { content: ""; position: absolute; left: -6px; right: -6px; bottom: 0; height: 62px; border-radius: 26px; background: rgba(255,255,255,.78); }
+:root[data-theme="kinh"] .tb-goo i {
+  position: absolute; top: 4px; width: 58px; height: 58px; margin-left: -29px; border-radius: 50%; background: rgba(255,255,255,.78);
+  left: calc((var(--i) + .5) * 100% / var(--n)); animation: tb-noi .55s cubic-bezier(.34,1.4,.64,1) both;
+}
+@keyframes tb-noi { from { transform: translateY(34px) scale(.4); } to { transform: none; } }
+:root[data-theme="kinh"] .tabbar::after {            /* viền sáng mảnh quanh thanh */
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.6), 0 12px 30px rgba(170,30,80,.18);
+}
+:root[data-theme="kinh"] .tabbar a { max-width: none; justify-content: flex-end; padding: 0 0 8px; height: 100%; }
+:root[data-theme="kinh"] .tabbar a .ic { transition: transform .5s cubic-bezier(.34,1.4,.64,1), background .3s, color .3s, box-shadow .3s; }
+:root[data-theme="kinh"] .tabbar a.on .ic {
+  width: 46px; height: 46px; border-radius: 50%; transform: translateY(-20px);
+  background: linear-gradient(150deg, #f06595, #d6336c); color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.4), 0 8px 16px rgba(214,51,108,.4);
+}
+:root[data-theme="kinh"] .tabbar a.on { color: var(--accent); }
+:root[data-theme="kinh"] .tabbar a.on .ic { margin-bottom: -16px; }
+
+/* Ô mẫu trong phần chọn giao diện */
+.sw-kinh { background: linear-gradient(160deg, #ffd6e4, #fbe3ec 55%, #e4dcff); box-shadow: inset 0 0 0 1px #f3c6d6; }
+.sw-kinh i { background: rgba(255,255,255,.65); box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(170,30,80,.2); }
+.sw-kinh b { background: #d6336c; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="kinh"] :is(.pcard, .pc, .list-row, .notice, .cat-tile, .tb-goo i) { animation: none; }
+  :root[data-theme="kinh"] :is(.pcard, .pc, .btn, .tabbar a .ic) { transition: none; }
+}
