@@ -405,6 +405,23 @@ export function ProductForm({ initial, cats, existingUnits = [], onClose, onSave
   <//>`
 }
 
+/** Chi tiết sản phẩm mở từ trang khác (VD Thêm ảnh nhanh): tự tải danh mục, sửa được ngay tại chỗ */
+export function ProductDetailPopup({ id, onClose, onChanged }) {
+  const [cats, setCats] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [units, setUnits] = useState([])
+  const [ver, setVer] = useState(0)
+  useEffect(() => { q(sb.from('categories').select('*').order('sort_order')).then(setCats, () => setCats([])) }, [])
+  if (!cats) return null
+  async function edit(p) {
+    const us = await q(sb.from('product_units').select('*').eq('product_id', p.id)).catch(() => [])
+    setUnits(us); setEditing(p)
+  }
+  return editing
+    ? html`<${ProductForm} initial=${editing} cats=${cats} existingUnits=${units} onClose=${() => setEditing(null)} onSaved=${() => { setEditing(null); setVer((v) => v + 1); onChanged?.() }} />`
+    : html`<${ProductDetail} key=${ver} id=${id} cats=${cats} onClose=${onClose} onEdit=${edit} onChanged=${onChanged} />`
+}
+
 function ProductDetail({ id, cats, onClose, onEdit, onChanged }) {
   const { data, loading, reload } = useAsync(async () => {
     const [p, batches, history, sales, deals, units, whStock] = await Promise.all([
@@ -477,7 +494,12 @@ function ProductDetail({ id, cats, onClose, onEdit, onChanged }) {
         <div class="table-wrap"><table><thead><tr><th>Đơn vị</th><th>Quy đổi</th><th>Mã hàng / Mã vạch</th><th class="right">Giá bán</th></tr></thead><tbody>
           ${data.units.map((u) => html`<tr><td>${u.unit_name}${u.is_base ? ' (gốc)' : ''}</td><td>${u.conversion_factor} ${p.unit}</td><td>${u.sku}<div class="muted small">${u.barcode}</div></td><td class="right">${vnd(u.sale_price)}</td></tr>`)}</tbody></table></div></div>`}
       ${(can('products') || can('stock')) && html`<div class="row"><button class="soft" onClick=${() => onEdit(p)}>Sửa thông tin</button>
-        ${!p.track_expiry && html`<button class="ghost" onClick=${adjustStock}>Kiểm kê tồn kho</button>`}</div>`}
+        ${!p.track_expiry ? html`<button class="ghost" onClick=${adjustStock}>Kiểm kê tồn kho</button>`
+          : can('stock') && html`<button class="ghost" title="Sản phẩm quản lý HSD: kiểm kê theo từng lô" onClick=${(e) => {
+            const box = e.currentTarget.closest('.modal')?.querySelector('.pd-lots')
+            if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); box.classList.remove('pd-flash'); void box.offsetWidth; box.classList.add('pd-flash') }
+            toast('Sản phẩm quản lý HSD: đếm theo từng hạn dùng, bấm "Điều chỉnh" ở lô tương ứng.')
+          }}>Kiểm kê tồn kho ↓</button>`}</div>`}
       <${DetailsCard} key=${p.id} p=${p} catName=${(cats || []).find((c) => Number(c.id) === Number(p.category_id))?.name || ''} />
       ${can('deals') && html`<div class="card col"><b>Khuyến mại & thanh lý</b>
         ${data.deals.length === 0 ? html`<div class="small muted">Đang bán giá thường. Chuyển sang khuyến mại hoặc thanh lý để áp giá ưu đãi tại quầy và hiện trên app khách.</div>
@@ -488,7 +510,7 @@ function ProductDetail({ id, cats, onClose, onEdit, onChanged }) {
           <button class="ghost sm" onClick=${() => setDealEditing(d)}>Sửa</button></div>`)}
       </div>`}
       ${dealEditing && html`<${DealForm} d=${dealEditing} products=${[data.p]} lockProduct=${true} onClose=${() => setDealEditing(null)} onSaved=${() => { setDealEditing(null); reload() }} />`}
-      <h3>Lô hàng</h3>
+      <h3 class="pd-lots">Lô hàng</h3>
       <div class="table-wrap"><table><thead><tr><th>Lô</th><th>HSD</th><th>NCC / Phiếu</th>${whCount() > 1 && html`<th>Kho</th>`}<th class="right">Còn / Nhập</th>${can('cost') && html`<th class="right">Giá nhập</th>`}${can('stock') && html`<th></th>`}</tr></thead>
         <tbody>${data.batches.map((b) => html`<tr style=${b.quantity === 0 ? 'opacity:.5' : ''}>
           <td>${b.lot_number || '-'}</td>
