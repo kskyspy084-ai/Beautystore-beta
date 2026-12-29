@@ -9,12 +9,21 @@ import { CameraScanner, beep } from './pos.js'
 import { DetailsCard, DetailsBulk } from './product-details.js'
 
 /** Ô nhập mã có nút 📷 quét bằng camera. Máy quét cầm tay thì chỉ cần bấm vào ô rồi quét. */
-function ScanInput({ value, onChange, onScanned, title = 'Quét mã vạch', disabled = false, placeholder = '', caps = true }) {
+function ScanInput({ value, onChange, onScanned, onGenerate, title = 'Quét mã vạch', disabled = false, placeholder = '', caps = true }) {
   const [open, setOpen] = useState(false)
+  const [making, setMaking] = useState(false)
+  async function generate() {
+    if (String(value || '').trim() && !confirm(`Ô này đang có mã ${String(value).trim()}. Thay bằng mã vạch mới?`)) return
+    setMaking(true)
+    try { const code = await onGenerate(); if (code) { onChange(code); toast('Đã tạo mã vạch ' + code) } }
+    catch (e) { toast('Chưa tạo được mã vạch: ' + (e.message || e), true) }
+    setMaking(false)
+  }
   return html`<div class="row" style="flex-wrap:nowrap;gap:6px">
     <input class="grow" style="min-width:0" value=${value} disabled=${disabled} inputmode="text" autocapitalize=${caps ? 'characters' : 'sentences'} placeholder=${placeholder}
       onInput=${(e) => onChange(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.target.value.trim()) { beep(); onScanned?.(e.target.value.trim()) } } }} />
     <button type="button" class="soft qr-btn" title="Quét mã vạch bằng camera" aria-label="Quét mã vạch" disabled=${disabled} onClick=${() => setOpen(true)}><${QrIcon} /></button>
+    ${onGenerate && html`<button type="button" class="soft qr-btn" title="Tạo mã vạch mới cho hàng chưa có mã (mã nội bộ cửa hàng, đầu 20)" aria-label="Tạo mã vạch" disabled=${disabled || making} onClick=${generate}>${making ? '…' : html`<${BarcodeIcon} />`}</button>`}
     ${open && html`<${CameraScanner} title=${title} onClose=${() => setOpen(false)} onDetected=${(code) => { setOpen(false); onChange(code); onScanned?.(code) }} />`}
   </div>`
 }
@@ -59,6 +68,40 @@ function UnitInput({ value, onChange }) {
     <input value=${v} placeholder="Gõ đơn vị hoặc chọn gợi ý" maxlength="50" onInput=${(e) => onChange(e.target.value)} />
     <div class="unit-sugg">${sugg.map((u) => html`<button type="button" class=${u.toLowerCase() === low ? 'on' : ''} onClick=${() => onChange(u)}>${u}</button>`)}</div>
   </div>`
+}
+
+function BarcodeIcon() {
+  return html`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><rect x="3" y="5" width="1.6" height="11"/><rect x="6" y="5" width="0.9" height="11"/><rect x="8.4" y="5" width="2" height="11"/><rect x="11.8" y="5" width="0.9" height="11"/><rect x="14" y="5" width="1.6" height="11"/><rect x="17" y="5" width="0.9" height="11"/><rect x="19.3" y="5" width="1.7" height="11"/><path d="M19 17.5h2v1.5h1.5v2H21v1.5h-2V21h-1.5v-2H19z"/></svg>`
+}
+
+/** Số kiểm tra EAN-13 cho 12 chữ số đầu */
+export function ean13Check(d12) {
+  let sum = 0
+  for (let i = 0; i < 12; i++) sum += Number(d12[i]) * (i % 2 ? 3 : 1)
+  return String((10 - (sum % 10)) % 10)
+}
+const isStoreCode = (c) => /^20\d{11}$/.test(String(c || '')) && ean13Check(String(c).slice(0, 12)) === String(c)[12]
+
+/**
+ * Mã vạch nội bộ cho hàng chưa có mã: EAN-13 đầu "20" (GS1 dành cho hàng cửa hàng tự dán nhãn, không trùng mã nhà sản xuất)
+ * = 20 + số thứ tự 10 chữ số (lớn nhất đang dùng + 1) + số kiểm tra. Kiểm tra lại trên máy chủ để chắc không trùng.
+ */
+async function nextStoreBarcode(taken = []) {
+  const top = async (table, col) => (await q(sb.from(table).select(col).like(col, '20___________').order(col, { ascending: false }).limit(20))).map((r) => r[col])
+  const all = (await Promise.all([top('products', 'barcode'), top('products', 'sku'), top('product_units', 'barcode'), top('product_units', 'sku')])).flat().concat(taken)
+  let serial = all.filter(isStoreCode).reduce((m, c) => Math.max(m, Number(String(c).slice(2, 12))), 0)
+  for (let tries = 0; tries < 20; tries++) {
+    serial += 1
+    const d12 = '20' + String(serial).padStart(10, '0')
+    const code = d12 + ean13Check(d12)
+    if (taken.includes(code)) continue
+    const [ps, us] = await Promise.all([
+      q(sb.from('products').select('id').or(`sku.eq.${code},barcode.eq.${code}`).limit(1)),
+      q(sb.from('product_units').select('id').or(`sku.eq.${code},barcode.eq.${code}`).limit(1))
+    ])
+    if (!ps.length && !us.length) return code
+  }
+  throw new Error('không tìm được mã trống, thử lại sau')
 }
 
 /** Báo nếu mã đã thuộc sản phẩm khác (tránh tạo trùng) */
@@ -287,6 +330,8 @@ export function ProductForm({ initial, cats, existingUnits = [], onClose, onSave
   const head = html`<span class="pf-title"><span class="pf-name">${p.id ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</span>
     <span class="pf-acts"><button type="button" class="ghost sm" onClick=${onClose}>Hủy</button>
       <button type="button" class="sm" disabled=${saving || uploading} onClick=${save}>${saving ? 'Đang lưu…' : 'Lưu'}</button></span></span>`
+  // Tạo mã vạch mới: tránh cả các mã đang nhập trong form (chưa lưu)
+  const genCode = () => nextStoreBarcode([p.sku, p.barcode, ...units.flatMap((u) => [u.sku, u.barcode])].map((x) => String(x || '').trim()).filter(Boolean))
   return html`<${Modal} title=${head} wide onClose=${onClose}>
     <div class="grid g3">
       <${Field} label="Mã SKU * (quét mã vạch)"><${ScanInput} title="Quét mã vạch làm mã SKU" value=${p.sku}
@@ -295,7 +340,7 @@ export function ProductForm({ initial, cats, existingUnits = [], onClose, onSave
           setUnits((us) => us.map((u) => u.is_base && (!String(u.barcode || '').trim() || u.barcode === p.sku) && /^\d{6,}$/.test(v.trim()) ? { ...u, barcode: v.trim() } : u))
           setP((o) => ({ ...o, sku: v }))
         }}
-        onScanned=${(code) => warnIfCodeUsed(code, p.id)} /><//>
+        onScanned=${(code) => warnIfCodeUsed(code, p.id)} onGenerate=${genCode} /><//>
       <${Field} label="Tên sản phẩm *"><input value=${p.name} onInput=${set('name')} /><//>
       <${Field} label="Thương hiệu"><input value=${p.brand} onInput=${set('brand')} /><//>
       <${Field} label="Danh mục"><${CategorySelect} cats=${cats} value=${p.category_id} onChange=${(v) => setP((o) => ({ ...o, category_id: v }))} /><//>
@@ -305,7 +350,7 @@ export function ProductForm({ initial, cats, existingUnits = [], onClose, onSave
       <${Field} label=${'Giá bán' + (baseUnit?.unit_name ? ' / ' + baseUnit.unit_name : '') + ' *'}><${MoneyInput} value=${baseUnit?.sale_price || 0}
         onChange=${(v) => setUnits((us) => us.map((u) => u.is_base ? { ...u, sale_price: v } : u))} placeholder="Nhập giá bán" /><//>
       <${Field} label="Mã vạch đơn vị gốc"><${ScanInput} title="Quét mã vạch đơn vị gốc" value=${units.find((u) => u.is_base)?.barcode || p.barcode}
-        onChange=${(v) => setUnits((us) => us.map((u) => u.is_base ? { ...u, barcode: v } : u))} onScanned=${(code) => warnIfCodeUsed(code, p.id)} /><//>
+        onChange=${(v) => setUnits((us) => us.map((u) => u.is_base ? { ...u, barcode: v } : u))} onScanned=${(code) => warnIfCodeUsed(code, p.id)} onGenerate=${genCode} /><//>
       <${Field} label="Xuất xứ"><input value=${p.origin} onInput=${set('origin')} /><//>
       <${Field} label="Tồn tối thiểu (đơn vị gốc)"><input type="number" value=${p.min_stock} onInput=${set('min_stock')} /><//>
       ${!p.id && !p.track_expiry && !noOpeningStock && html`<${Field} label="Tồn kho ban đầu"><input type="number" min="0" value=${openingStock || ''} onInput=${(e) => setOpeningStock(Number(e.target.value) || 0)} /><//>`}
@@ -318,7 +363,7 @@ export function ProductForm({ initial, cats, existingUnits = [], onClose, onSave
           <td><input type="number" min="1" step="1" value=${u.conversion_factor} disabled=${!!u.is_base || (u.id && p.id && Number(p.stock) > 0)} onInput=${(e) => setUnits(units.map((x, j) => i === j ? { ...x, conversion_factor: e.target.value } : x))} /> <span class="muted small">${units.find((x) => x.is_base)?.unit_name}</span></td>
           <td><input value=${u.sku} onInput=${(e) => setUnits(units.map((x, j) => i === j ? { ...x, sku: e.target.value } : x))} /></td>
           <td style="min-width:170px"><${ScanInput} title=${'Quét mã vạch ' + (u.unit_name || 'đơn vị')} value=${u.barcode}
-            onChange=${(v) => setUnits((us) => us.map((x, j) => i === j ? { ...x, barcode: v } : x))} onScanned=${(code) => warnIfCodeUsed(code, p.id)} /></td>
+            onChange=${(v) => setUnits((us) => us.map((x, j) => i === j ? { ...x, barcode: v } : x))} onScanned=${(code) => warnIfCodeUsed(code, p.id)} onGenerate=${genCode} /></td>
           <td><${MoneyInput} value=${u.cost_price} onChange=${(v) => setUnits(units.map((x, j) => i === j ? { ...x, cost_price: v } : x))} /></td>
           <td><${MoneyInput} value=${u.sale_price} onChange=${(v) => setUnits(units.map((x, j) => i === j ? { ...x, sale_price: v } : x))} /></td>
           <td><input type="checkbox" checked=${u.active !== false} onChange=${(e) => setUnits(units.map((x, j) => i === j ? { ...x, active: e.target.checked } : x))} /></td>
