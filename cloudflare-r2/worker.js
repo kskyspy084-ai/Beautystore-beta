@@ -7,7 +7,7 @@
 //   GET  /health           kiểm tra
 //   POST /ai-reply         trợ lý ảo trả lời tin khách vừa nhắn trong "Hỏi shop" - khách có tài khoản app
 //   POST /ai-details       viết "Chi tiết sản phẩm" bằng Claude (tối đa 5 sản phẩm/lần) - nhân viên có quyền "Sản phẩm"
-//   POST /ai-name          đọc tên sản phẩm + thương hiệu từ ảnh chụp vỏ hộp (Claude) - nhân viên có quyền "Sản phẩm"
+//   POST /ai-name          đọc tên sản phẩm + thương hiệu từ ảnh chụp vỏ hộp, chọn danh mục phù hợp (Claude) - nhân viên có quyền "Sản phẩm"
 //   GET  /kiotviet/invoices?from=YYYY-MM-DD&to=YYYY-MM-DD   đọc hóa đơn KiotViet - nhân viên có quyền "Nhập dữ liệu"
 //   GET  /kiotviet/purchaseorders?from=YYYY-MM-DD&to=YYYY-MM-DD   đọc phiếu nhập hàng KiotViet - quyền "Nhập dữ liệu"
 //   GET  /kiotviet/health  kiểm tra kết nối KiotViet         - nhân viên có quyền "Nhập dữ liệu"
@@ -22,7 +22,7 @@
 //   ANTHROPIC_API_KEY, AI_BOT_KEY  (tùy chọn) trợ lý ảo - lưu dạng Secret (xem HUONG_DAN_TRO_LY_AO.md)
 // Xác minh nhân viên: token đăng nhập Supabase -> /auth/v1/user + hàm is_member()
 // =====================================================================
-const VERSION = '1.6.0'
+const VERSION = '1.7.0'
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
@@ -671,10 +671,11 @@ const NAME_SCHEMA = {
   properties: {
     name: { type: 'string', description: 'Tên sản phẩm để bán, viết theo kiểu tên mẫu của shop; chuỗi rỗng nếu ảnh không phải sản phẩm' },
     brand: { type: 'string', description: 'Thương hiệu in trên vỏ; chuỗi rỗng nếu không thấy' },
+    category_id: { type: 'integer', description: 'Mã (id) danh mục của shop hợp nhất với sản phẩm; 0 nếu không có danh sách hoặc không mục nào hợp' },
     confidence: { type: 'string', enum: ['cao', 'trung bình', 'thấp'], description: 'Mức chắc chắn: thấp khi chữ mờ, bị che, hoặc phải đoán' },
     note: { type: 'string', description: 'Một câu ngắn tiếng Việt khi cần người kiểm tra lại (chữ mờ, thiếu dung tích...); để rỗng nếu rõ ràng' }
   },
-  required: ['name', 'brand', 'confidence', 'note'],
+  required: ['name', 'brand', 'category_id', 'confidence', 'note'],
   additionalProperties: false
 }
 const NAME_SYSTEM = `Bạn giúp một cửa hàng mỹ phẩm ở Việt Nam nhập hàng. Nhân viên chụp vỏ hộp / chai / tuýp sản phẩm; bạn đọc chữ trên ảnh rồi trả về tên sản phẩm và thương hiệu.
@@ -684,6 +685,7 @@ Cách viết tên:
 - Lấy dung tích / khối lượng (ml, g) nếu đọc được; không tự bịa số.
 - Không đưa vào tên: chữ quảng cáo, công dụng dài, thành phần, mã lô, hạn dùng.
 Thương hiệu: đúng tên hãng in trên vỏ; nếu trùng một thương hiệu trong danh sách của shop thì viết y hệt cách shop viết.
+Danh mục: chọn đúng một id trong danh sách danh mục của shop, ưu tiên mục con cụ thể nhất (VD "Chăm sóc da › Sữa rửa mặt" thay vì "Chăm sóc da"); không mục nào hợp thì 0. Không chọn mục "Sản phẩm khác" nếu có mục hợp hơn.
 Chỉ dùng những gì thấy trên ảnh và kiến thức chắc chắn về sản phẩm đó; chữ mờ hoặc phải đoán thì đặt confidence "thấp" và ghi chú.`
 
 async function aiName(req, env) {
@@ -697,9 +699,12 @@ async function aiName(req, env) {
   if (data.length > 7 * 1024 * 1024) throw httpError(413, 'Ảnh quá lớn')
   const list = (a, n, len) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim().slice(0, len)).filter(Boolean).slice(0, n)
   const examples = list(p.examples, 15, 120), brands = list(p.brands, 400, 60)
+  const cats = (Array.isArray(p.categories) ? p.categories : []).map((c) => ({ id: Math.trunc(Number(c?.id)), path: String(c?.path || '').trim().slice(0, 120) }))
+    .filter((c) => c.id > 0 && c.path).slice(0, 400)
   const text = (examples.length ? `Tên mẫu của shop:\n${examples.map((x) => '- ' + x).join('\n')}\n\n` : '') +
     (brands.length ? `Thương hiệu shop đang bán: ${brands.join(', ')}\n\n` : '') +
-    'Đọc ảnh sản phẩm này và trả về tên sản phẩm, thương hiệu.'
+    (cats.length ? `Danh mục của shop (id: tên):\n${cats.map((c) => `${c.id}: ${c.path}`).join('\n')}\n\n` : '') +
+    'Đọc ảnh sản phẩm này và trả về tên sản phẩm, thương hiệu' + (cats.length ? ' và danh mục phù hợp.' : '.')
   const model = AI_DEFAULT_MODEL, spec = AI_MODELS[model]
   const res = await claude(env, {
     model,
@@ -716,7 +721,8 @@ async function aiName(req, env) {
   try { d = JSON.parse(out) } catch { d = pickJson(out) }
   if (!d || typeof d !== 'object') throw httpError(502, 'Không đọc được câu trả lời, thử lại')
   const s = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n)
-  return { name: s(d.name, 200), brand: s(d.brand, 80), confidence: ['cao', 'trung bình', 'thấp'].includes(d.confidence) ? d.confidence : 'thấp', note: s(d.note, 200), cost }
+  const catId = cats.some((c) => c.id === Number(d.category_id)) ? Number(d.category_id) : null
+  return { name: s(d.name, 200), brand: s(d.brand, 80), category_id: catId, confidence: ['cao', 'trung bình', 'thấp'].includes(d.confidence) ? d.confidence : 'thấp', note: s(d.note, 200), cost }
 }
 
 async function serveImage(req, env, ctx, key) {

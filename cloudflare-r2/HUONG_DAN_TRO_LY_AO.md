@@ -60,10 +60,10 @@ Kết quả cuối hiện một dòng **AI_BOT_KEY** (chuỗi dài) → chép l�
 | "Sai ANTHROPIC_API_KEY" | Tạo khóa mới ở console.anthropic.com, dán lại vào Worker |
 | "hết tiền" | Nạp thêm ở console.anthropic.com → Billing |
 
-## Đọc tên sản phẩm từ ảnh (Worker 1.6.0)
+## Đọc tên sản phẩm từ ảnh (Worker 1.6.0+)
 
 Trong form **Thêm / Sửa sản phẩm**, nút **📷 Đọc từ ảnh** cạnh ô Tên sản phẩm: chụp mặt trước vỏ hộp, AI (Claude Haiku 5.5) đọc **tên sản phẩm** và **thương hiệu** rồi điền vào ô (thương hiệu chỉ điền khi ô đang trống). Web không tự lưu: kiểm tra, sửa rồi bấm Lưu.
 
-- Cần Worker bản **1.6.0** trở lên: Cloudflare → **Workers & Pages** → `beautystore-anh` → **Edit code** → xóa hết → dán toàn bộ file `worker.js` mới → **Deploy**. Không cần thêm khóa mới (dùng `ANTHROPIC_API_KEY` sẵn có).
+- Cần Worker bản **1.7.0** trở lên (1.7.0 tự chọn thêm danh mục): Cloudflare → **Workers & Pages** → `beautystore-anh` → **Edit code** → xóa hết → dán toàn bộ file `worker.js` mới → **Deploy**. Không cần thêm khóa mới (dùng `ANTHROPIC_API_KEY` sẵn có).
 - Chi phí ước tính: vài đồng mỗi ảnh.
 - Web báo "chưa có chức năng đọc tên từ ảnh" nghĩa là Worker còn bản cũ.
